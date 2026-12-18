@@ -1,10 +1,13 @@
-import "express";
-import type { UserPayload } from "./index";
+import type { AuthSession } from "../config/auth";
 
 declare global {
   namespace Express {
     interface Request {
-      user?: UserPayload;
+      /** Populated by `requireAuth` / `requireRole` middlewares. */
+      authUser?: AuthSession["user"];
+      authSession?: AuthSession["session"];
     }
   }
 }
+
+export {};

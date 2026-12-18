@@ -1,26 +1,106 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* -------------------------------------------------------------------------- */
+/*  Design tokens                                                             */
+/*  Layered warm-stone surfaces + one confident accent (Deep Emerald).        */
+/* -------------------------------------------------------------------------- */
+@theme {
+  /* Surfaces */
+  --color-canvas: #f6f6f4;
+  --color-surface: #ffffff;
+  --color-recessed: #f1f1ee;
+  --color-sidebar: #faf9f7;
+  --color-workspace: #eeeeea;
+
+  /* Lines */
+  --color-line: #e5e5e0;
+  --color-line-strong: #d4d4cf;
+
+  /* Ink */
+  --color-ink: #11181c;
+  --color-ink-soft: #2a3237;
+  --color-stone-text: #57534e;
+  --color-muted: #8a8680;
+
+  /* Brand — Deep Emerald */
+  --color-brand: #065f46;
+  --color-brand-hover: #047857;
+  --color-brand-tint: #ecfdf5;
+  --color-brand-line: #a7f3d0;
+
+  /* Shadows */
+  --shadow-micro: 0 1px 2px rgba(0, 0, 0, 0.03);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 1px 1px rgba(0, 0, 0, 0.02);
+  --shadow-pop: 0 8px 24px -6px rgba(17, 24, 28, 0.12), 0 2px 6px rgba(17, 24, 28, 0.06);
+
+  /* Radius */
+  --radius-md: 6px;
+  --radius-lg: 8px;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-bangla: var(--font-hind), var(--font-inter), ui-sans-serif, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    letter-spacing: -0.025em;
+  }
+
+  ::selection {
+    background: var(--color-brand-tint);
+    color: var(--color-brand);
+  }
+
+  :focus-visible {
+    outline: none;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  /* Subtle dotted builder canvas */
+  .bg-dotted {
+    background-color: var(--color-workspace);
+    background-image: radial-gradient(rgba(17, 24, 28, 0.09) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+
+  /* Fine editorial grid texture for dark auth panel */
+  .bg-grid-dark {
+    background-color: var(--color-ink);
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+
+  .bg-grid-light {
+    background-image:
+      linear-gradient(rgba(17, 24, 28, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(17, 24, 28, 0.035) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
 }
