@@ -12,7 +12,7 @@ const envSchema = z.object({
   BETTER_AUTH_URL: z.string().url().default("http://localhost:5000"),
   CLIENT_URL: z.string().url().default("http://localhost:3000"),
   GEMINI_API_KEY: z.string().optional().default(""),
-  GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
+  GEMINI_MODEL: z.string().default("gemini-3.5-flash-lite"),
 });
 
 const parsed = envSchema.safeParse(process.env);

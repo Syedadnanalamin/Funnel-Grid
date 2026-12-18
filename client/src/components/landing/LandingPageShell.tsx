@@ -49,10 +49,12 @@ export function LandingPageShell({ page, preview = false, tracking, className }:
   const accentColor = page.theme?.accentColor || "#065F46";
   const fontClass = FONT_CLASS[page.theme?.fontFamily ?? "bangla"];
 
+  const hasSeparateCta = order.includes("cta");
+
   function renderSection(section: SectionType) {
     switch (section) {
       case "hero":
-        return <HeroSection key="hero" page={page} />;
+        return <HeroSection key="hero" page={page} compact={hasSeparateCta} />;
       case "cta":
         return <CtaBannerSection key="cta" page={page} />;
       case "pain_points":
