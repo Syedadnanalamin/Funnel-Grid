@@ -1,35 +1,76 @@
 import { apiGet, apiPatch, apiPost } from "@/lib/core/apiClient";
-import { MOCK_ALL_PAGES, MOCK_PAGES } from "@/lib/mockData";
-import type { LandingPage, PageGeneratorInput } from "@/types/landingPage";
+import { MOCK_ALL_PAGES } from "@/lib/mockData";
+import type {
+  LandingPage,
+  LandingPageContent,
+  LayoutTemplateId,
+  PageLanguage,
+  PageTheme,
+  SectionType,
+} from "@/types/landingPage";
+
+export interface GenerateAiPayload {
+  productName: string;
+  description: string;
+  regularPrice: number;
+  offerPrice: number;
+  offerText?: string;
+  deliveryInsideDhaka: number;
+  deliveryOutsideDhaka: number;
+  language: PageLanguage;
+  layoutId?: LayoutTemplateId;
+}
+
+export interface GenerateAiResult {
+  content: LandingPageContent;
+  aiGenUsed: number;
+  aiGenLimit: number;
+}
+
+export interface CreatePagePayload {
+  slug: string;
+  language: PageLanguage;
+  productName: string;
+  description: string;
+  regularPrice: number;
+  offerPrice: number;
+  offerText: string;
+  deliveryInsideDhaka: number;
+  deliveryOutsideDhaka: number;
+  stock?: number;
+  whatsappNumber?: string;
+  layoutId: LayoutTemplateId;
+  sectionOrder: SectionType[];
+  theme: PageTheme;
+  heroImage?: string | null;
+  galleryImages?: string[];
+  content: LandingPageContent;
+  status: "draft" | "active" | "paused";
+}
 
 export function getClientPages(): Promise<LandingPage[]> {
-  return apiGet<LandingPage[]>("/client/pages", {
-    fallback: () => MOCK_PAGES,
-  });
+  return apiGet<LandingPage[]>("/client/pages");
 }
 
-export function getPageById(pageId: string): Promise<LandingPage | undefined> {
-  return apiGet<LandingPage | undefined>(`/client/pages/${pageId}`, {
-    fallback: () => MOCK_PAGES.find((page) => page.id === pageId),
-  });
+export function getPageById(pageId: string): Promise<LandingPage> {
+  return apiGet<LandingPage>(`/client/pages/${pageId}`);
 }
 
-export function getPublicPageBySlug(slug: string): Promise<LandingPage | undefined> {
-  return apiGet<LandingPage | undefined>(`/public/pages/${slug}`, {
-    fallback: () => MOCK_ALL_PAGES.find((page) => page.slug === slug),
-  });
+export async function getPublicPageBySlug(slug: string): Promise<LandingPage | undefined> {
+  try {
+    return await apiGet<LandingPage>(`/public/pages/${slug}`);
+  } catch {
+    // Keep sample demo slugs (/p/sundarban-honey, etc.) working alongside real DB pages
+    return MOCK_ALL_PAGES.find((page) => page.slug === slug);
+  }
 }
 
-export function generatePageWithAi(input: PageGeneratorInput): Promise<LandingPage> {
-  return apiPost<LandingPage>("/client/pages/generate-ai", input, {
-    fallback: () => MOCK_PAGES[0],
-  });
+export function generatePageWithAi(input: GenerateAiPayload): Promise<GenerateAiResult> {
+  return apiPost<GenerateAiResult>("/client/pages/generate-ai", input);
 }
 
-export function createLandingPage(payload: Partial<LandingPage>): Promise<LandingPage> {
-  return apiPost<LandingPage>("/client/pages", payload, {
-    fallback: () => ({ ...MOCK_PAGES[0], ...payload }),
-  });
+export function createLandingPage(payload: CreatePagePayload): Promise<LandingPage> {
+  return apiPost<LandingPage>("/client/pages", payload);
 }
 
 export function updatePageSettings(
@@ -41,10 +82,5 @@ export function updatePageSettings(
     >
   >,
 ): Promise<LandingPage> {
-  return apiPatch<LandingPage>(`/client/pages/${pageId}/settings`, payload, {
-    fallback: () => ({
-      ...(MOCK_PAGES.find((p) => p.id === pageId) ?? MOCK_PAGES[0]),
-      ...payload,
-    }),
-  });
+  return apiPatch<LandingPage>(`/client/pages/${pageId}/settings`, payload);
 }

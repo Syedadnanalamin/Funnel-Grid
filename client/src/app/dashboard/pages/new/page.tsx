@@ -1,14 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import Link from "next/link";
 import {
+  AlertCircle,
   ArrowDown,
   ArrowUp,
   Check,
+  ExternalLink,
   GripVertical,
   ImagePlus,
-  Info,
   LayoutTemplate,
+  Loader2,
   Lock,
   Monitor,
   Palette,
@@ -26,14 +29,16 @@ import { Field, Input, PrefixInput, Textarea } from "@/components/ui/Input";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Badge } from "@/components/ui/Badge";
 import { LandingPageShell } from "@/components/landing/LandingPageShell";
-import { MOCK_USAGE, SAMPLE_GENERATED_PAGE } from "@/lib/mockData";
+import { SAMPLE_GENERATED_PAGE } from "@/lib/mockData";
+import { createLandingPage, generatePageWithAi } from "@/lib/actions/pages.actions";
+import { getClientUsage } from "@/lib/actions/billing.actions";
+import { ApiError } from "@/lib/core/apiClient";
 import {
   ACCENT_PRESETS,
   ALL_SECTIONS,
   FONT_PRESETS,
   LAYOUT_TEMPLATES,
   SECTION_META,
-  buildMockAiContent,
 } from "@/lib/layoutTemplates";
 import { cn, slugify } from "@/lib/utils";
 import type {
@@ -86,10 +91,15 @@ export default function NewPageBuilderPage() {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
-  // Preview + notices
+  // Preview + API state
   const [viewport, setViewport] = useState<Viewport>("mobile");
-  const [generatedNotice, setGeneratedNotice] = useState(false);
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [aiQuota, setAiQuota] = useState({ used: 0, limit: 3 });
+  const [generating, setGenerating] = useState(false);
+  const [savingMode, setSavingMode] = useState<"draft" | "publish" | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiSuccess, setAiSuccess] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [savedPage, setSavedPage] = useState<LandingPage | null>(null);
 
   // Image uploads (local preview only)
   const [heroImage, setHeroImage] = useState<UploadedImage | null>(null);
@@ -99,6 +109,12 @@ export default function NewPageBuilderPage() {
   const heroInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const createdUrlsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    getClientUsage()
+      .then((u) => setAiQuota({ used: u.aiGenUsed, limit: u.aiGenLimit }))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const urls = createdUrlsRef.current;
@@ -115,18 +131,32 @@ export default function NewPageBuilderPage() {
     if (tpl) setSectionOrder([...tpl.sections]);
   }
 
-  /* --------------------------- AI Content stub --------------------------- */
+  /* --------------------------- AI Content (Gemini) ----------------------- */
 
-  function handleGenerateAiContent() {
-    // TODO: call POST /api/v1/client/pages/generate-ai with layoutId + product info
-    const generated = buildMockAiContent({
-      productName,
-      description,
-      offerText,
-      language,
-    });
-    setContent(generated);
-    setGeneratedNotice(true);
+  async function handleGenerateAiContent() {
+    setAiError(null);
+    setAiSuccess(false);
+    setGenerating(true);
+    try {
+      const result = await generatePageWithAi({
+        productName: productName.trim(),
+        description: description.trim(),
+        regularPrice: Number(regularPrice) || 0,
+        offerPrice: Number(offerPrice) || 0,
+        offerText: offerText.trim(),
+        deliveryInsideDhaka: Number(deliveryInside) || 0,
+        deliveryOutsideDhaka: Number(deliveryOutside) || 0,
+        language,
+        layoutId,
+      });
+      setContent(result.content);
+      setAiQuota({ used: result.aiGenUsed, limit: result.aiGenLimit });
+      setAiSuccess(true);
+    } catch (error) {
+      setAiError(error instanceof ApiError ? error.message : "Failed to generate AI content.");
+    } finally {
+      setGenerating(false);
+    }
   }
 
   /* ------------------------- Drag & Drop Reorder ------------------------- */
@@ -255,7 +285,7 @@ export default function NewPageBuilderPage() {
 
   /* ---------------------------- Live preview ----------------------------- */
 
-  const creditsLeft = MOCK_USAGE.aiGenLimit - MOCK_USAGE.aiGenUsed;
+  const creditsLeft = Math.max(0, aiQuota.limit - aiQuota.used);
   const availableToAdd = ALL_SECTIONS.filter((s) => !sectionOrder.includes(s));
 
   const previewPage: LandingPage = useMemo(
@@ -297,13 +327,42 @@ export default function NewPageBuilderPage() {
     ],
   );
 
-  function handleSave(mode: "draft" | "publish") {
-    // TODO: upload images & POST /api/v1/client/pages with layoutId, sectionOrder, theme, content
-    setActionNotice(
-      mode === "draft"
-        ? "Draft save is a UI placeholder — connect POST /api/v1/client/pages to persist."
-        : "Publish is a UI placeholder — connect POST /api/v1/client/pages to go live.",
-    );
+  async function handleSave(mode: "draft" | "publish") {
+    setSaveError(null);
+    setSavedPage(null);
+    const cleanSlug = slugify(slug || productName);
+    if (cleanSlug.length < 2) {
+      setSaveError("Please enter a valid URL slug (at least 2 lowercase characters).");
+      return;
+    }
+
+    setSavingMode(mode);
+    try {
+      const created = await createLandingPage({
+        slug: cleanSlug,
+        language,
+        productName: productName.trim(),
+        description: description.trim(),
+        regularPrice: Number(regularPrice) || 0,
+        offerPrice: Number(offerPrice) || 0,
+        offerText: offerText.trim(),
+        deliveryInsideDhaka: Number(deliveryInside) || 0,
+        deliveryOutsideDhaka: Number(deliveryOutside) || 0,
+        layoutId,
+        sectionOrder,
+        theme: { accentColor, fontFamily },
+        // Only persist non-blob URLs until cloud image storage is connected
+        heroImage: heroImage?.url.startsWith("http") ? heroImage.url : null,
+        galleryImages: galleryImages.map((img) => img.url).filter((u) => u.startsWith("http")),
+        content,
+        status: mode === "publish" ? "active" : "draft",
+      });
+      setSavedPage(created);
+    } catch (error) {
+      setSaveError(error instanceof ApiError ? error.message : "Failed to save landing page.");
+    } finally {
+      setSavingMode(null);
+    }
   }
 
   return (
@@ -319,32 +378,56 @@ export default function NewPageBuilderPage() {
             ]}
           />
           <Badge tone="emerald" className="hidden sm:inline-flex tabular-nums">
-            {creditsLeft} of {MOCK_USAGE.aiGenLimit} AI credits left
+            {creditsLeft} of {aiQuota.limit} AI credits left
           </Badge>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="secondary" size="sm" onClick={() => handleSave("draft")}>
+          <Button variant="secondary" size="sm" disabled={savingMode !== null} onClick={() => handleSave("draft")}>
+            {savingMode === "draft" ? <Loader2 className="size-3.5 animate-spin" /> : null}
             Save Draft
           </Button>
-          <Button variant="brand" size="sm" onClick={() => handleSave("publish")}>
+          <Button variant="brand" size="sm" disabled={savingMode !== null} onClick={() => handleSave("publish")}>
+            {savingMode === "publish" ? <Loader2 className="size-3.5 animate-spin" /> : null}
             Publish
           </Button>
         </div>
       </header>
 
-      {actionNotice ? (
-        <div className="flex items-center justify-between gap-3 border-b border-line bg-recessed px-4 py-2 text-xs text-stone-text sm:px-6">
+      {saveError ? (
+        <div role="alert" className="flex items-center justify-between gap-3 border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:px-6">
           <span className="inline-flex items-center gap-2">
-            <Info className="size-3.5 text-brand" strokeWidth={1.75} />
-            {actionNotice}
+            <AlertCircle className="size-3.5 shrink-0" strokeWidth={1.75} />
+            {saveError}
           </span>
-          <button
-            type="button"
-            onClick={() => setActionNotice(null)}
-            className="font-medium text-ink hover:underline"
-          >
+          <button type="button" onClick={() => setSaveError(null)} className="font-medium hover:underline">
             Dismiss
           </button>
+        </div>
+      ) : null}
+
+      {savedPage ? (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-xs text-emerald-900 sm:px-6">
+          <span className="inline-flex items-center gap-2 font-medium">
+            <Check className="size-3.5 text-emerald-700" strokeWidth={2} />
+            {savedPage.status === "active"
+              ? `Published live at /p/${savedPage.slug}`
+              : `Saved draft "${savedPage.productName}"`}
+          </span>
+          <div className="flex items-center gap-3">
+            {savedPage.status === "active" ? (
+              <Link
+                href={`/p/${savedPage.slug}`}
+                target="_blank"
+                className="inline-flex items-center gap-1 font-semibold text-emerald-800 underline underline-offset-2"
+              >
+                View Live Page
+                <ExternalLink className="size-3" strokeWidth={2} />
+              </Link>
+            ) : null}
+            <Link href="/dashboard/pages" className="font-semibold text-ink underline underline-offset-2">
+              My Pages →
+            </Link>
+          </div>
         </div>
       ) : null}
 
@@ -677,25 +760,44 @@ export default function NewPageBuilderPage() {
 
                 {/* AI Generate CTA */}
                 <div className="space-y-3 border-t border-line pt-6">
-                  <Button variant="brand" size="lg" className="w-full" onClick={handleGenerateAiContent}>
-                    <Sparkles className="size-4" strokeWidth={1.75} />
-                    Generate AI Content for Selected Layout
+                  <Button
+                    variant="brand"
+                    size="lg"
+                    className="w-full"
+                    disabled={generating}
+                    onClick={handleGenerateAiContent}
+                  >
+                    {generating ? (
+                      <Loader2 className="size-4 animate-spin" strokeWidth={1.75} />
+                    ) : (
+                      <Sparkles className="size-4" strokeWidth={1.75} />
+                    )}
+                    {generating ? "Generating with Gemini AI..." : "Generate AI Content for Selected Layout"}
                   </Button>
-                  {generatedNotice ? (
+                  {aiError ? (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs leading-relaxed text-rose-700"
+                    >
+                      <AlertCircle className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.75} />
+                      <span>{aiError}</span>
+                    </div>
+                  ) : null}
+                  {aiSuccess ? (
                     <div
                       role="status"
-                      className="flex items-start justify-between gap-2.5 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-relaxed text-amber-900"
+                      className="flex items-start justify-between gap-2.5 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs leading-relaxed text-emerald-900"
                     >
                       <span className="inline-flex items-start gap-2">
-                        <Info className="mt-0.5 size-3.5 shrink-0 text-amber-700" strokeWidth={1.75} />
-                        AI backend not connected yet — populated layout with sample copy using your product details.
+                        <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-700" strokeWidth={2} />
+                        AI content generated and applied to your layout preview.
                       </span>
                       <button
                         type="button"
                         onClick={() => setStep("reorder")}
-                        className="shrink-0 font-semibold text-amber-950 underline underline-offset-2"
+                        className="shrink-0 font-semibold text-emerald-950 underline underline-offset-2"
                       >
-                        Next →
+                        Reorder →
                       </button>
                     </div>
                   ) : null}

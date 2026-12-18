@@ -43,6 +43,11 @@ CREATE TABLE IF NOT EXISTS landing_pages (
     delivery_outside_dhaka NUMERIC(10, 2) NOT NULL DEFAULT 130,
     stock                 INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
     whatsapp_number       VARCHAR(20),
+    layout_id             VARCHAR(30) NOT NULL DEFAULT 'classic',
+    section_order         JSONB NOT NULL DEFAULT '["hero","cta","benefits","photo_grid","order_form"]'::jsonb,
+    theme                 JSONB NOT NULL DEFAULT '{"accentColor":"#065F46","fontFamily":"bangla"}'::jsonb,
+    hero_image            TEXT,
+    gallery_images        JSONB NOT NULL DEFAULT '[]'::jsonb,
     content               JSONB NOT NULL DEFAULT '{}'::jsonb, -- AI generated section JSON
     is_active             BOOLEAN NOT NULL DEFAULT FALSE,
     status                VARCHAR(20) NOT NULL DEFAULT 'draft'

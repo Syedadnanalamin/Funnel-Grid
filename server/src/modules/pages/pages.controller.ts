@@ -1,17 +1,65 @@
-import { notImplemented } from "../../utils/notImplemented";
+import type { NextFunction, Request, Response } from "express";
+import * as pagesService from "./pages.service";
+import type {
+  CreatePageInput,
+  GenerateAiInput,
+  UpdatePageSettingsInput,
+} from "./pages.validation";
 
-// TODO: Query `landing_pages` scoped to req.authUser.id
-export const listClientPages = notImplemented("pages.listClientPages");
+export async function listClientPages(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await pagesService.listClientPages(req.authUser!.id);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
 
-// TODO: Check subscription AI quota (ai_gen_used < ai_gen_limit), call the AI provider,
-// store the generated JSON layout, log to `ai_generation_logs`, increment ai_gen_used.
-export const generatePageWithAi = notImplemented("pages.generatePageWithAi");
+export async function getClientPageById(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await pagesService.getClientPageById(req.authUser!.id, String(req.params.pageId));
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
 
-// TODO: Validate body, enforce max_active_pages, ensure unique slug, insert landing page.
-export const createPage = notImplemented("pages.createPage");
+export async function generatePageWithAi(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await pagesService.generatePageContent(req.authUser!.id, req.body as GenerateAiInput);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
 
-// TODO: Verify ownership, update pricing / delivery / stock / whatsapp / is_active.
-export const updatePageSettings = notImplemented("pages.updatePageSettings");
+export async function createPage(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await pagesService.createPage(req.authUser!.id, req.body as CreatePageInput);
+    res.status(201).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
 
-// TODO: Fetch an active landing page by slug for the public COD page (no auth).
-export const getPublicPageBySlug = notImplemented("pages.getPublicPageBySlug");
+export async function updatePageSettings(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await pagesService.updatePageSettings(
+      req.authUser!.id,
+      String(req.params.pageId),
+      req.body as UpdatePageSettingsInput,
+    );
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getPublicPageBySlug(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await pagesService.getPublicPageBySlug(String(req.params.slug));
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}

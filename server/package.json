@@ -9,6 +9,7 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "auth:migrate": "npx auth@latest migrate --config src/config/auth.ts -y",
+    "db:migrate": "tsx src/db/migrate.ts",
     "seed:admin": "tsx src/db/seed-admin.ts"
   },
   "keywords": [],

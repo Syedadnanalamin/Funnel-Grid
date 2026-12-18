@@ -1,16 +1,15 @@
-import { notFound } from "next/navigation";
-import { getPageById } from "@/lib/actions/pages.actions";
-import { MOCK_PAGES } from "@/lib/mockData";
+import { Suspense } from "react";
 import { PageSettingsForm } from "./PageSettingsForm";
 
-export async function generateStaticParams() {
-  return MOCK_PAGES.map((page) => ({ id: page.id }));
+async function SettingsContent({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return <PageSettingsForm pageId={id} />;
 }
 
-export default async function PageSettingsRoute({ params }: PageProps<"/dashboard/pages/[id]/settings">) {
-  const { id } = await params;
-  const page = await getPageById(id);
-  if (!page) notFound();
-
-  return <PageSettingsForm page={page} />;
+export default function PageSettingsRoute({ params }: PageProps<"/dashboard/pages/[id]/settings">) {
+  return (
+    <Suspense fallback={<div className="p-8 text-sm text-muted">Loading settings...</div>}>
+      <SettingsContent params={params} />
+    </Suspense>
+  );
 }
