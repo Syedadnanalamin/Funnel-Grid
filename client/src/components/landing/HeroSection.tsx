@@ -38,7 +38,7 @@ export function HeroSection({ page }: { page: LandingPage }) {
 
       <a
         href="#order-form"
-        className="mt-5 flex h-12 w-full items-center justify-center rounded-md bg-brand text-base font-semibold text-white shadow-micro transition-colors duration-150 hover:bg-brand-hover active:scale-[0.99]"
+        className="mt-5 flex h-12 w-full items-center justify-center rounded-md bg-[var(--page-accent,#065F46)] text-base font-semibold text-white shadow-micro transition-opacity duration-150 hover:opacity-95 active:scale-[0.99]"
       >
         {content.ctaLabel}
       </a>

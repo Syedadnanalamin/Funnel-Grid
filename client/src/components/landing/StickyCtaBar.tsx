@@ -35,7 +35,7 @@ export function StickyCtaBar({ page, contained = false }: { page: LandingPage; c
         <button
           type="button"
           onClick={scrollToForm}
-          className="h-11 rounded-md bg-brand px-5 text-[15px] font-semibold text-white transition-colors hover:bg-brand-hover active:scale-[0.98]"
+          className="h-11 rounded-md bg-[var(--page-accent,#065F46)] px-5 text-[15px] font-semibold text-white transition-opacity hover:opacity-95 active:scale-[0.98]"
         >
           {page.content.ctaLabel}
         </button>

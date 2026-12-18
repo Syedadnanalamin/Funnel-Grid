@@ -215,7 +215,7 @@ export function CodOrderForm({ page, preview = false }: { page: LandingPage; pre
         <button
           type="submit"
           disabled={submitting}
-          className="flex h-13 w-full items-center justify-center gap-2 rounded-md bg-brand py-3.5 text-base font-semibold text-white shadow-micro transition-colors duration-150 hover:bg-brand-hover active:scale-[0.99] disabled:opacity-70"
+          className="flex h-13 w-full items-center justify-center gap-2 rounded-md bg-[var(--page-accent,#065F46)] py-3.5 text-base font-semibold text-white shadow-micro transition-opacity duration-150 hover:opacity-95 active:scale-[0.99] disabled:opacity-70"
         >
           {submitting ? <Loader2 className="size-4 animate-spin" strokeWidth={1.75} /> : null}
           {submitting ? t.submitting : `${t.submit} · ${formatBDT(total)}`}

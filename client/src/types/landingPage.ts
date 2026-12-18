@@ -1,6 +1,29 @@
 export type PageStatus = "active" | "paused" | "draft";
 export type PageLanguage = "bn" | "en";
 
+export type LayoutTemplateId =
+  | "classic"
+  | "problem_solution"
+  | "visual_showcase"
+  | "fast_conversion";
+
+export type SectionType =
+  | "hero"
+  | "cta"
+  | "benefits"
+  | "photo_grid"
+  | "pain_points"
+  | "reviews"
+  | "offer_box"
+  | "order_form";
+
+export type PageFontId = "bangla" | "sans" | "body";
+
+export interface PageTheme {
+  accentColor: string;
+  fontFamily: PageFontId;
+}
+
 export interface PageReview {
   name: string;
   location: string;
@@ -53,6 +76,9 @@ export interface LandingPage {
   conversionRate: number; // percent
   heroImage?: string;
   galleryImages?: string[];
+  layoutId?: LayoutTemplateId;
+  sectionOrder?: SectionType[];
+  theme?: PageTheme;
   createdAt: string; // ISO
   updatedAt: string; // ISO
   content: LandingPageContent;

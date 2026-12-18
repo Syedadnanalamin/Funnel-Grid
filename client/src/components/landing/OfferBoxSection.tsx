@@ -9,7 +9,7 @@ export function OfferBoxSection({ page }: { page: LandingPage }) {
   return (
     <section className="border-t border-line px-5 py-8">
       <div className="overflow-hidden rounded-lg border-2 border-dashed border-emerald-700/40 bg-emerald-50/60">
-        <div className="flex items-center gap-2 bg-brand px-4 py-2.5 text-[15px] font-semibold text-white">
+        <div className="flex items-center gap-2 bg-[var(--page-accent,#065F46)] px-4 py-2.5 text-[15px] font-semibold text-white">
           <Gift className="size-4" strokeWidth={1.75} />
           {content.offerTitle}
         </div>
