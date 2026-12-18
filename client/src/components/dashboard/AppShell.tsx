@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   Menu,
   Package,
+  Plug,
   ReceiptText,
   Users,
   X,
@@ -51,6 +52,7 @@ const NAV: Record<ShellVariant, NavGroup[]> = {
       label: "Commerce",
       items: [
         { label: "Orders", href: "/dashboard/orders", icon: Package },
+        { label: "Integrations", href: "/dashboard/integrations", icon: Plug },
         { label: "Billing", href: "/dashboard/billing", icon: CreditCard },
       ],
     },

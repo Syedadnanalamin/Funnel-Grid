@@ -8,7 +8,8 @@
     "build": "tsup",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "auth:migrate": "npx auth@latest migrate --config src/config/auth.ts -y"
+    "auth:migrate": "npx auth@latest migrate --config src/config/auth.ts -y",
+    "seed:admin": "tsx src/db/seed-admin.ts"
   },
   "keywords": [],
   "author": "",
