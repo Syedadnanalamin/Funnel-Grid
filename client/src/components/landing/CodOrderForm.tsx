@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { CheckCircle2, Loader2, Minus, Plus } from "lucide-react";
 import type { LandingPage } from "@/types/landingPage";
 import type { DeliveryZone } from "@/types/order";
-import { submitCodOrder } from "@/lib/api";
+import { createCodOrder } from "@/lib/actions/orders.actions";
 import { cn, formatBDT, isValidBdPhone } from "@/lib/utils";
 import { LANDING_COPY } from "./copy";
 
@@ -49,7 +49,7 @@ export function CodOrderForm({ page, preview = false }: { page: LandingPage; pre
 
     setSubmitting(true);
     try {
-      const result = await submitCodOrder({
+      const result = await createCodOrder({
         pageSlug: page.slug,
         customerName: name.trim(),
         customerPhone: phone.trim(),

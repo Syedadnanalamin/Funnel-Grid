@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getPageById } from "@/lib/api";
+import { getPageById } from "@/lib/actions/pages.actions";
 import { MOCK_PAGES } from "@/lib/mockData";
 import { PageSettingsForm } from "./PageSettingsForm";
 

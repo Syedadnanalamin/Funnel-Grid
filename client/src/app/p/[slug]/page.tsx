@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { LandingPageShell } from "@/components/landing/LandingPageShell";
-import { getPublicPage } from "@/lib/api";
+import { getPublicPageBySlug } from "@/lib/actions/pages.actions";
 import { MOCK_ALL_PAGES } from "@/lib/mockData";
 import { APP_NAME } from "@/lib/config";
 
@@ -12,7 +12,7 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: PageProps<"/p/[slug]">): Promise<Metadata> {
   const { slug } = await params;
-  const page = await getPublicPage(slug);
+  const page = await getPublicPageBySlug(slug);
   return {
     title: page ? page.productName : "Page not found",
     description: page?.content.subheadline,
@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: PageProps<"/p/[slug]">): Prom
 
 export default async function PublicLandingPage({ params }: PageProps<"/p/[slug]">) {
   const { slug } = await params;
-  const page = await getPublicPage(slug);
+  const page = await getPublicPageBySlug(slug);
   if (!page) notFound();
 
   return (
