@@ -367,10 +367,10 @@ export default function NewPageBuilderPage() {
   }
 
   return (
-    <div className="flex min-h-[calc(100vh-3.5rem)] flex-col lg:h-screen">
+    <div className="flex min-h-[calc(100vh-3.5rem)] w-full max-w-full flex-col overflow-x-hidden lg:h-screen">
       {/* Slim builder top bar */}
       <header className="sticky top-14 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 sm:px-6 lg:top-0">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3 overflow-hidden">
           <Breadcrumbs
             items={[
               { label: "Dashboard", href: "/dashboard" },
@@ -378,11 +378,11 @@ export default function NewPageBuilderPage() {
               { label: "New Page" },
             ]}
           />
-          <Badge tone="emerald" className="hidden sm:inline-flex tabular-nums">
+          <Badge tone="emerald" className="hidden shrink-0 sm:inline-flex tabular-nums">
             {creditsLeft} of {aiQuota.limit} AI credits left
           </Badge>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <Button variant="secondary" size="sm" disabled={savingMode !== null} onClick={() => handleSave("draft")}>
             {savingMode === "draft" ? <Loader2 className="size-3.5 animate-spin" /> : null}
             Save Draft
@@ -433,9 +433,9 @@ export default function NewPageBuilderPage() {
       ) : null}
 
       {/* Split-screen builder: 44% left form / 56% right preview */}
-      <div className="grid flex-1 overflow-hidden lg:grid-cols-[44%_56%]">
+      <div className="grid min-w-0 flex-1 overflow-hidden lg:grid-cols-[minmax(0,44%)_minmax(0,56%)]">
         {/* Left panel */}
-        <section className="flex flex-col overflow-hidden border-b border-line bg-surface lg:border-r lg:border-b-0">
+        <section className="flex min-w-0 flex-col overflow-hidden border-b border-line bg-surface lg:border-r lg:border-b-0">
           {/* Stepper tabs */}
           <div className="border-b border-line bg-[#FAF9F7] px-5 py-3">
             <SegmentedControl<BuilderStep>
@@ -1060,26 +1060,29 @@ export default function NewPageBuilderPage() {
                       />
                     </Field>
                   </div>
-
-                  {/* Final Save / Publish bar */}
-                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-5">
-                    <Button variant="secondary" disabled={savingMode !== null} onClick={() => handleSave("draft")}>
-                      {savingMode === "draft" ? <Loader2 className="size-4 animate-spin" /> : null}
-                      Save Draft
-                    </Button>
-                    <Button variant="brand" disabled={savingMode !== null} onClick={() => handleSave("publish")}>
-                      {savingMode === "publish" ? <Loader2 className="size-4 animate-spin" /> : null}
-                      Save &amp; Publish Page
-                    </Button>
-                  </div>
                 </div>
               </div>
             ) : null}
           </div>
+
+          {/* Always-visible bottom Save & Publish bar */}
+          <div className="flex shrink-0 items-center justify-between gap-2 border-t border-line bg-[#FAF9F7] px-5 py-3">
+            <span className="truncate text-xs text-muted">/p/{slug || "your-slug"}</span>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button variant="secondary" size="sm" disabled={savingMode !== null} onClick={() => handleSave("draft")}>
+                {savingMode === "draft" ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                Save Draft
+              </Button>
+              <Button variant="brand" size="sm" disabled={savingMode !== null} onClick={() => handleSave("publish")}>
+                {savingMode === "publish" ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                Publish Page
+              </Button>
+            </div>
+          </div>
         </section>
 
         {/* Right preview canvas */}
-        <section className="bg-dotted flex flex-col overflow-hidden">
+        <section className="bg-dotted flex min-w-0 flex-col overflow-hidden">
           <div className="flex items-center justify-between gap-3 border-b border-line bg-surface/80 px-4 py-2.5 backdrop-blur-[2px]">
             <div className="flex items-center gap-2">
               <span className="text-xs font-medium text-stone-text">Live Preview</span>
