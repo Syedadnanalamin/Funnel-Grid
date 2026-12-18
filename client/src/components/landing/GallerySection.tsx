@@ -8,7 +8,13 @@ export function GallerySection({ page }: { page: LandingPage }) {
       <h2 className="text-xl leading-snug font-bold text-ink">{content.galleryTitle}</h2>
       <div className="mt-5 grid grid-cols-2 gap-3">
         {content.gallery.map((caption, index) => (
-          <ProductVisual key={caption} caption={caption} variant={index} className="aspect-square" />
+          <ProductVisual
+            key={caption}
+            caption={caption}
+            imageUrl={page.galleryImages?.[index]}
+            variant={index}
+            className="aspect-square"
+          />
         ))}
       </div>
     </section>

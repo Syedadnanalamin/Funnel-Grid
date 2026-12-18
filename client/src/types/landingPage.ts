@@ -51,6 +51,8 @@ export interface LandingPage {
   ordersCount: number;
   views: number;
   conversionRate: number; // percent
+  heroImage?: string;
+  galleryImages?: string[];
   createdAt: string; // ISO
   updatedAt: string; // ISO
   content: LandingPageContent;

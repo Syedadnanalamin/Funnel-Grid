@@ -2,19 +2,36 @@ import { ImageIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
- * Neutral product image placeholder. Replace with <Image> once real product
- * photos are uploaded / generated.
+ * Product image container. Renders the uploaded/real image when `imageUrl` is
+ * provided, otherwise shows a clean warm-stone placeholder.
  */
 export function ProductVisual({
   caption,
+  imageUrl,
   className,
   variant = 0,
 }: {
   caption: string;
+  imageUrl?: string;
   className?: string;
   variant?: number;
 }) {
   const tones = ["bg-[#EFEDE6]", "bg-[#E8EDE9]", "bg-[#ECEAE4]", "bg-[#E6EAE8]"];
+
+  if (imageUrl) {
+    return (
+      <div
+        className={cn(
+          "relative overflow-hidden rounded-lg border border-black/5 bg-[#EFEDE6]",
+          className,
+        )}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={imageUrl} alt={caption} className="h-full w-full object-cover" />
+      </div>
+    );
+  }
+
   return (
     <div
       className={cn(

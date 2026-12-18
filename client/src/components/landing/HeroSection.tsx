@@ -18,7 +18,7 @@ export function HeroSection({ page }: { page: LandingPage }) {
       <h1 className="mt-4 text-[26px] leading-[1.3] font-bold tracking-[-0.01em] text-ink">{content.headline}</h1>
       <p className="mt-3 text-[15px] leading-relaxed text-stone-text">{content.subheadline}</p>
 
-      <ProductVisual caption={page.productName} className="mt-6 aspect-[4/3] w-full" />
+      <ProductVisual caption={page.productName} imageUrl={page.heroImage} className="mt-6 aspect-[4/3] w-full" />
 
       <div className="mt-5 flex items-end justify-between gap-4 rounded-lg border border-line bg-recessed px-4 py-3.5">
         <div>
