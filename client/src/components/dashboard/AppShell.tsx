@@ -22,7 +22,9 @@ import { ProgressMeter } from "@/components/ui/ProgressMeter";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { useCurrentUser } from "@/components/auth/AuthGuard";
 import { MOCK_USAGE, PLANS } from "@/lib/mockData";
+import { getClientUsage } from "@/lib/actions/billing.actions";
 import { cn, formatDate, initials } from "@/lib/utils";
+import type { UsageSummary } from "@/types/user";
 
 type ShellVariant = "client" | "admin";
 
@@ -120,12 +122,25 @@ function ActiveNavList(props: { variant: ShellVariant; onNavigate?: () => void }
 }
 
 function PlanQuotaCard() {
-  const usage = MOCK_USAGE;
+  const [usage, setUsage] = useState<UsageSummary>(MOCK_USAGE);
+
+  useEffect(() => {
+    let mounted = true;
+    getClientUsage()
+      .then((data) => {
+        if (mounted) setUsage(data);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   const plan = PLANS.find((item) => item.id === usage.plan);
   return (
     <div className="rounded-lg border border-line bg-surface p-3.5 shadow-micro">
       <div className="flex items-center justify-between">
-        <span className="text-[13px] font-semibold text-ink">{plan?.name} plan</span>
+        <span className="text-[13px] font-semibold text-ink">{plan?.name ?? "Starter"} plan</span>
         <Link href="/dashboard/billing" className="text-xs font-medium text-brand hover:text-brand-hover">
           Upgrade
         </Link>

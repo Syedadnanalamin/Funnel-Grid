@@ -79,6 +79,7 @@ export default function NewPageBuilderPage() {
   const [deliveryOutside, setDeliveryOutside] = useState(String(SAMPLE_GENERATED_PAGE.deliveryOutsideDhaka));
   const [language, setLanguage] = useState<PageLanguage>(SAMPLE_GENERATED_PAGE.language);
   const [slug, setSlug] = useState(SAMPLE_GENERATED_PAGE.slug);
+  const [slugTouched, setSlugTouched] = useState(false);
 
   // Editable AI-generated content
   const [content, setContent] = useState<LandingPageContent>(SAMPLE_GENERATED_PAGE.content);
@@ -547,8 +548,12 @@ export default function NewPageBuilderPage() {
                       id="gen-product-name"
                       value={productName}
                       onChange={(e) => {
-                        setProductName(e.target.value);
-                        if (!slug) setSlug(slugify(e.target.value));
+                        const nextName = e.target.value;
+                        setProductName(nextName);
+                        if (!slugTouched) {
+                          const nextSlug = slugify(nextName);
+                          if (nextSlug) setSlug(nextSlug);
+                        }
                       }}
                       placeholder="e.g. Sundarban Raw Honey (1kg)"
                     />
@@ -631,7 +636,10 @@ export default function NewPageBuilderPage() {
                         id="gen-slug"
                         prefix="/p/"
                         value={slug}
-                        onChange={(e) => setSlug(slugify(e.target.value))}
+                        onChange={(e) => {
+                          setSlugTouched(true);
+                          setSlug(slugify(e.target.value));
+                        }}
                         placeholder="sundarban-honey"
                       />
                     </Field>
@@ -1051,6 +1059,18 @@ export default function NewPageBuilderPage() {
                         onChange={(e) => setContent((prev) => ({ ...prev, guaranteeText: e.target.value }))}
                       />
                     </Field>
+                  </div>
+
+                  {/* Final Save / Publish bar */}
+                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-5">
+                    <Button variant="secondary" disabled={savingMode !== null} onClick={() => handleSave("draft")}>
+                      {savingMode === "draft" ? <Loader2 className="size-4 animate-spin" /> : null}
+                      Save Draft
+                    </Button>
+                    <Button variant="brand" disabled={savingMode !== null} onClick={() => handleSave("publish")}>
+                      {savingMode === "publish" ? <Loader2 className="size-4 animate-spin" /> : null}
+                      Save &amp; Publish Page
+                    </Button>
                   </div>
                 </div>
               </div>

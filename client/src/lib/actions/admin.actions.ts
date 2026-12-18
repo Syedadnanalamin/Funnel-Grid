@@ -1,5 +1,5 @@
 import { apiGet, apiPatch } from "@/lib/core/apiClient";
-import { MOCK_ALL_PAGES, MOCK_CLIENTS } from "@/lib/mockData";
+import { MOCK_CLIENTS } from "@/lib/mockData";
 import type { LandingPage } from "@/types/landingPage";
 import type { AdminClientRow, PlanId } from "@/types/user";
 
@@ -10,9 +10,7 @@ export function getAdminClients(): Promise<AdminClientRow[]> {
 }
 
 export function getAdminPages(): Promise<LandingPage[]> {
-  return apiGet<LandingPage[]>("/admin/pages", {
-    fallback: () => MOCK_ALL_PAGES,
-  });
+  return apiGet<LandingPage[]>("/admin/pages");
 }
 
 export function updateClientSubscription(
