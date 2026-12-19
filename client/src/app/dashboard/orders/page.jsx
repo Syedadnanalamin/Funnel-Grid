@@ -6,6 +6,7 @@ import {
   Ban,
   CheckCircle2,
   Download,
+  ExternalLink,
   Loader2,
   PackageCheck,
   RefreshCw,
@@ -21,6 +22,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { OrderStatusBadge } from "@/components/ui/Badge";
+import { CopyButton } from "@/components/ui/CopyButton";
 import { DropdownMenu } from "@/components/ui/DropdownMenu";
 import { blockCustomer, getClientOrders, updateOrderStatus } from "@/lib/actions/orders.actions";
 import {
@@ -31,6 +33,17 @@ import {
 } from "@/lib/actions/courier.actions";
 import { ApiError } from "@/lib/core/apiClient";
 import { formatBDT, formatDateTime } from "@/lib/utils";
+
+function getCourierTrackingUrl(order) {
+  if (!order.trackingCode && !order.consignmentId) return null;
+  if (order.courierProvider === "pathao") {
+    return `https://merchant.pathao.com/tracking?consignment_id=${encodeURIComponent(order.consignmentId || order.trackingCode)}`;
+  }
+  if (order.courierProvider === "redx") {
+    return `https://redx.com.bd/track-global-parcel/?trackingId=${encodeURIComponent(order.trackingCode || order.consignmentId)}`;
+  }
+  return `https://steadfast.com.bd/t/${encodeURIComponent(order.trackingCode || order.consignmentId)}`;
+}
 
 function exportOrdersToCsv(orders) {
   const headers = [
@@ -44,8 +57,10 @@ function exportOrdersToCsv(orders) {
     "Zone",
     "Total (BDT)",
     "Status",
-    "Courier Status",
+    "Courier",
+    "Parcel ID (Consignment)",
     "Tracking Code",
+    "Courier Status",
   ];
   const escape = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
   const rows = orders.map((o) =>
@@ -60,8 +75,10 @@ function exportOrdersToCsv(orders) {
       o.deliveryZone,
       o.total,
       o.status,
-      o.courierStatus ?? "",
+      o.courierProvider ?? "",
+      o.consignmentId ?? "",
       o.trackingCode ?? "",
+      o.courierStatus ?? "",
     ]
       .map(escape)
       .join(","),
@@ -128,7 +145,9 @@ export default function OrdersPage() {
     try {
       const updated = await sendOrderToCourier(order.id, provider);
       setOrders((prev) => prev.map((item) => (item.id === order.id ? updated : item)));
-      setNotice(`Booked ${order.id} with ${courierLabels[provider] || provider} (tracking ${updated.trackingCode}).`);
+      setNotice(
+        `Booked ${order.id} with ${courierLabels[provider] || provider} — Parcel ID: ${updated.consignmentId} · Tracking: ${updated.trackingCode}`,
+      );
     } catch (err) {
       setError(err instanceof ApiError ? err.message : `Could not send order to ${courierLabels[provider] || provider}.`);
     } finally {
@@ -206,7 +225,8 @@ export default function OrdersPage() {
         order.customerName.toLowerCase().includes(q) ||
         order.customerPhone.toLowerCase().includes(q) ||
         order.productName.toLowerCase().includes(q) ||
-        (order.trackingCode && order.trackingCode.toLowerCase().includes(q))
+        (order.trackingCode && order.trackingCode.toLowerCase().includes(q)) ||
+        (order.consignmentId && order.consignmentId.toLowerCase().includes(q))
       );
     });
   }, [orders, statusFilter, query]);
@@ -364,23 +384,47 @@ export default function OrdersPage() {
                           ) : null}
                         </td>
                         <td className="px-4 py-3.5 align-top">
-                          {order.trackingCode ? (
-                            <div className="flex items-center gap-1.5">
-                              <span className="inline-flex items-center gap-1.5 rounded border border-line bg-recessed px-2 py-1 text-[11px] font-medium text-ink tabular-nums">
-                                <Truck className="size-3 text-brand" strokeWidth={1.75} />
-                                {order.courierProvider ? `${courierLabels[order.courierProvider] || order.courierProvider}: ` : ""}
-                                {order.trackingCode}
-                              </span>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => handleSyncSingle(order)}
-                                title="Sync latest status from courier"
-                                aria-label={`Sync courier status for ${order.id}`}
-                                className="inline-flex size-7 items-center justify-center rounded-md border border-line bg-surface text-stone-text transition-colors hover:border-zinc-300 hover:text-ink disabled:opacity-50"
-                              >
-                                <RefreshCw className={`size-3.5 ${busy ? "animate-spin" : ""}`} strokeWidth={1.75} />
-                              </button>
+                          {order.trackingCode || order.consignmentId ? (
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-1.5">
+                                {order.consignmentId ? (
+                                  <span className="inline-flex items-center gap-1 rounded border border-line bg-recessed py-0.5 pr-1 pl-2 text-[11px] font-medium text-ink tabular-nums">
+                                    <Truck className="size-3 text-brand" strokeWidth={1.75} />
+                                    Parcel #{order.consignmentId}
+                                    <CopyButton
+                                      value={order.consignmentId}
+                                      label={`Copy Parcel ID ${order.consignmentId}`}
+                                      className="size-5"
+                                    />
+                                  </span>
+                                ) : null}
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => handleSyncSingle(order)}
+                                  title="Sync latest delivery status from courier"
+                                  aria-label={`Sync courier status for ${order.id}`}
+                                  className="inline-flex size-6 items-center justify-center rounded-md border border-line bg-surface text-stone-text transition-colors hover:border-zinc-300 hover:text-ink disabled:opacity-50"
+                                >
+                                  <RefreshCw className={`size-3 ${busy ? "animate-spin" : ""}`} strokeWidth={1.75} />
+                                </button>
+                              </div>
+                              {order.trackingCode ? (
+                                <a
+                                  href={getCourierTrackingUrl(order)}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-[11px] font-medium text-brand hover:text-brand-hover hover:underline tabular-nums"
+                                >
+                                  Track: {order.trackingCode}
+                                  <ExternalLink className="size-3" strokeWidth={1.75} />
+                                </a>
+                              ) : null}
+                              {order.courierSyncedAt ? (
+                                <p className="text-[10px] text-muted tabular-nums">
+                                  Synced {formatDateTime(order.courierSyncedAt)}
+                                </p>
+                              ) : null}
                             </div>
                           ) : order.status === "confirmed" || order.status === "pending" ? (
                             <Button
