@@ -154,3 +154,6 @@ ALTER TABLE client_integrations ADD COLUMN IF NOT EXISTS steadfast_api_key TEXT 
 ALTER TABLE client_integrations ADD COLUMN IF NOT EXISTS steadfast_secret_key TEXT NOT NULL DEFAULT '';
 ALTER TABLE client_integrations ADD COLUMN IF NOT EXISTS steadfast_base_url VARCHAR(255) NOT NULL DEFAULT 'https://portal.packzy.com/api/v1';
 ALTER TABLE client_integrations ADD COLUMN IF NOT EXISTS courier_auto_send BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE client_integrations ADD COLUMN IF NOT EXISTS pathao_config JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE client_integrations ADD COLUMN IF NOT EXISTS redx_config JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE client_integrations ADD COLUMN IF NOT EXISTS default_courier VARCHAR(20) NOT NULL DEFAULT 'steadfast';

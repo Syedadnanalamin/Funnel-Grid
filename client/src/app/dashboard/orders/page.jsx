@@ -24,7 +24,8 @@ import { OrderStatusBadge } from "@/components/ui/Badge";
 import { DropdownMenu } from "@/components/ui/DropdownMenu";
 import { blockCustomer, getClientOrders, updateOrderStatus } from "@/lib/actions/orders.actions";
 import {
-  sendOrderToSteadfast,
+  getAllCourierConfigs,
+  sendOrderToCourier,
   syncAllCourierStatuses,
   syncOrderCourierStatus,
 } from "@/lib/actions/courier.actions";
@@ -77,6 +78,7 @@ function exportOrdersToCsv(orders) {
 
 export default function OrdersPage() {
   const [orders, setOrders] = useState([]);
+  const [defaultCourier, setDefaultCourier] = useState("steadfast");
   const [loading, setLoading] = useState(true);
   const [syncingAll, setSyncingAll] = useState(false);
   const [busyOrderId, setBusyOrderId] = useState(null);
@@ -100,6 +102,11 @@ export default function OrdersPage() {
 
   useEffect(() => {
     void loadOrders();
+    getAllCourierConfigs()
+      .then((cfg) => {
+        if (cfg?.defaultCourier) setDefaultCourier(cfg.defaultCourier);
+      })
+      .catch(() => {});
   }, []);
 
   async function handleStatusUpdate(id, status) {
@@ -113,15 +120,17 @@ export default function OrdersPage() {
     }
   }
 
-  async function handleSendToSteadfast(order) {
+  const courierLabels = { steadfast: "Steadfast", pathao: "Pathao", redx: "RedX" };
+
+  async function handleSendToCourier(order, provider = defaultCourier) {
     setError(null);
     setBusyOrderId(order.id);
     try {
-      const updated = await sendOrderToSteadfast(order.id);
+      const updated = await sendOrderToCourier(order.id, provider);
       setOrders((prev) => prev.map((item) => (item.id === order.id ? updated : item)));
-      setNotice(`Booked ${order.id} with Steadfast (tracking ${updated.trackingCode}).`);
+      setNotice(`Booked ${order.id} with ${courierLabels[provider] || provider} (tracking ${updated.trackingCode}).`);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not send order to Steadfast.");
+      setError(err instanceof ApiError ? err.message : `Could not send order to ${courierLabels[provider] || provider}.`);
     } finally {
       setBusyOrderId(null);
     }
@@ -359,13 +368,14 @@ export default function OrdersPage() {
                             <div className="flex items-center gap-1.5">
                               <span className="inline-flex items-center gap-1.5 rounded border border-line bg-recessed px-2 py-1 text-[11px] font-medium text-ink tabular-nums">
                                 <Truck className="size-3 text-brand" strokeWidth={1.75} />
+                                {order.courierProvider ? `${courierLabels[order.courierProvider] || order.courierProvider}: ` : ""}
                                 {order.trackingCode}
                               </span>
                               <button
                                 type="button"
                                 disabled={busy}
                                 onClick={() => handleSyncSingle(order)}
-                                title="Sync latest status from Steadfast"
+                                title="Sync latest status from courier"
                                 aria-label={`Sync courier status for ${order.id}`}
                                 className="inline-flex size-7 items-center justify-center rounded-md border border-line bg-surface text-stone-text transition-colors hover:border-zinc-300 hover:text-ink disabled:opacity-50"
                               >
@@ -377,14 +387,14 @@ export default function OrdersPage() {
                               variant="secondary"
                               size="sm"
                               disabled={busy}
-                              onClick={() => handleSendToSteadfast(order)}
+                              onClick={() => handleSendToCourier(order)}
                             >
                               {busy ? (
                                 <Loader2 className="size-3.5 animate-spin" strokeWidth={1.75} />
                               ) : (
                                 <Truck className="size-3.5 text-brand" strokeWidth={1.75} />
                               )}
-                              Send to Steadfast
+                              Send to {courierLabels[defaultCourier] || "Courier"}
                             </Button>
                           ) : (
                             <span className="text-xs text-muted">—</span>

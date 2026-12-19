@@ -121,3 +121,30 @@ export async function fetchSteadfastDeliveryStatus(
 
   return data.delivery_status;
 }
+
+export async function testSteadfastConnection(
+  creds: SteadfastCredentials,
+): Promise<{ ok: boolean; balance: number; message: string }> {
+  const url = `${cleanBaseUrl(creds.baseUrl)}/get_balance`;
+  const res = await fetch(url, {
+    method: "GET",
+    headers: steadfastHeaders(creds),
+  });
+
+  const data = (await res.json().catch(() => null)) as {
+    status?: number;
+    current_balance?: number;
+    message?: string;
+  } | null;
+
+  if (!res.ok || (data?.status && data.status !== 200)) {
+    throw new AppError(502, data?.message ?? `Steadfast auth failed (${res.status}). Check API Key & Secret Key.`);
+  }
+
+  const balance = Number(data?.current_balance ?? 0);
+  return {
+    ok: true,
+    balance,
+    message: `Connected to Steadfast! Current merchant balance: ৳${balance.toLocaleString("en-US")}`,
+  };
+}

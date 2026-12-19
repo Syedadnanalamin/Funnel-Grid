@@ -4,16 +4,17 @@ import * as courierController from "./courier.controller";
 
 const router = Router();
 
-// Steadfast configuration
-router.get("/client/integrations/courier/steadfast", requireAuth, courierController.getSteadfastConfig);
-router.patch("/client/integrations/courier/steadfast", requireAuth, courierController.saveSteadfastConfig);
+// All 3 courier configs (steadfast, pathao, redx)
+router.get("/client/integrations/couriers", requireAuth, courierController.getAllCourierConfigs);
+router.patch("/client/integrations/courier/:provider", requireAuth, courierController.saveCourierConfig);
+router.post("/client/integrations/courier/:provider/test", requireAuth, courierController.testCourierConnection);
 
-// Order dispatch & status sync
+// Order dispatch & live status sync
 router.post("/client/orders/courier/sync-all", requireAuth, courierController.syncAllShipped);
 router.post("/client/orders/:orderId/courier", requireAuth, courierController.sendToCourier);
 router.post("/client/orders/:orderId/courier/sync", requireAuth, courierController.syncOrderCourier);
 
-// Steadfast real-time delivery status webhook
-router.post("/public/webhooks/steadfast", courierController.steadfastWebhook);
+// Public webhooks for Steadfast, Pathao, and RedX
+router.post("/public/webhooks/:provider", courierController.courierWebhook);
 
 export const courierRoutes = router;

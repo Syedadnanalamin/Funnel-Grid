@@ -1,13 +1,16 @@
 import { apiGet, apiPatch, apiPost } from "@/lib/core/apiClient";
 
-export const getSteadfastConfig = () =>
-  apiGet("/client/integrations/courier/steadfast");
+export const getAllCourierConfigs = () =>
+  apiGet("/client/integrations/couriers");
 
-export const saveSteadfastConfig = (payload) =>
-  apiPatch("/client/integrations/courier/steadfast", payload);
+export const saveCourierConfig = (provider, payload) =>
+  apiPatch(`/client/integrations/courier/${provider}`, payload);
 
-export const sendOrderToSteadfast = (orderId) =>
-  apiPost(`/client/orders/${orderId}/courier`, { provider: "steadfast" });
+export const testCourierConnection = (provider) =>
+  apiPost(`/client/integrations/courier/${provider}/test`, {});
+
+export const sendOrderToCourier = (orderId, provider) =>
+  apiPost(`/client/orders/${orderId}/courier`, provider ? { provider } : {});
 
 export const syncOrderCourierStatus = (orderId) =>
   apiPost(`/client/orders/${orderId}/courier/sync`, {});

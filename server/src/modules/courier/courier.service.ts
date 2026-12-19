@@ -4,14 +4,33 @@ import {
   createSteadfastOrder,
   fetchSteadfastDeliveryStatus,
   mapSteadfastStatusToOrderStatus,
-  type SteadfastCredentials,
+  testSteadfastConnection,
 } from "./steadfast.client";
+import {
+  createPathaoOrder,
+  fetchPathaoOrderStatus,
+  mapPathaoStatusToOrderStatus,
+  testPathaoConnection,
+  type PathaoCredentials,
+} from "./pathao.client";
+import {
+  createRedxParcel,
+  fetchRedxDeliveryStatus,
+  mapRedxStatusToOrderStatus,
+  testRedxConnection,
+  type RedxCredentials,
+} from "./redx.client";
+
+export type CourierProvider = "steadfast" | "pathao" | "redx";
 
 interface DbCourierConfigRow {
   steadfast_api_key: string;
   steadfast_secret_key: string;
   steadfast_base_url: string;
   courier_auto_send: boolean;
+  pathao_config: Partial<PathaoCredentials>;
+  redx_config: Partial<RedxCredentials>;
+  default_courier: CourierProvider;
 }
 
 interface DbOrderRow {
@@ -63,9 +82,10 @@ function mapOrder(row: DbOrderRow) {
   };
 }
 
-export async function getSteadfastConfig(userId: string) {
+export async function getAllCourierConfigs(userId: string) {
   const res = await pool.query<DbCourierConfigRow>(
-    `SELECT steadfast_api_key, steadfast_secret_key, steadfast_base_url, courier_auto_send
+    `SELECT steadfast_api_key, steadfast_secret_key, steadfast_base_url,
+            courier_auto_send, pathao_config, redx_config, default_courier
      FROM client_integrations
      WHERE user_id = $1
      LIMIT 1`,
@@ -73,57 +93,168 @@ export async function getSteadfastConfig(userId: string) {
   );
 
   const row = res.rows[0];
+  const pathao = row?.pathao_config ?? {};
+  const redx = row?.redx_config ?? {};
+
   return {
-    apiKey: row?.steadfast_api_key ?? "",
-    secretKey: row?.steadfast_secret_key ?? "",
-    baseUrl: row?.steadfast_base_url || "https://portal.packzy.com/api/v1",
+    defaultCourier: (row?.default_courier ?? "steadfast") as CourierProvider,
     autoSendConfirmed: row?.courier_auto_send ?? false,
-    connected: Boolean(row?.steadfast_api_key && row?.steadfast_secret_key),
+    steadfast: {
+      apiKey: row?.steadfast_api_key ?? "",
+      secretKey: row?.steadfast_secret_key ?? "",
+      baseUrl: row?.steadfast_base_url || "https://portal.packzy.com/api/v1",
+      connected: Boolean(row?.steadfast_api_key && row?.steadfast_secret_key),
+    },
+    pathao: {
+      clientId: pathao.clientId ?? "",
+      clientSecret: pathao.clientSecret ?? "",
+      username: pathao.username ?? "",
+      password: pathao.password ?? "",
+      storeId: pathao.storeId ?? "",
+      sandbox: Boolean(pathao.sandbox),
+      connected: Boolean(pathao.clientId && pathao.clientSecret && pathao.username && pathao.password),
+    },
+    redx: {
+      accessToken: redx.accessToken ?? "",
+      pickupStoreId: redx.pickupStoreId ?? "",
+      sandbox: Boolean(redx.sandbox),
+      connected: Boolean(redx.accessToken),
+    },
   };
 }
 
-export async function saveSteadfastConfig(
+export async function saveCourierConfig(
   userId: string,
-  input: { apiKey?: string; secretKey?: string; baseUrl?: string; autoSendConfirmed?: boolean },
+  provider: CourierProvider,
+  input: {
+    credentials?: Record<string, unknown>;
+    autoSendConfirmed?: boolean;
+    setAsDefault?: boolean;
+  },
 ) {
-  const existing = await getSteadfastConfig(userId);
-  const apiKey = input.apiKey !== undefined ? input.apiKey.trim() : existing.apiKey;
-  const secretKey = input.secretKey !== undefined && input.secretKey.trim() !== ""
-    ? input.secretKey.trim()
-    : existing.secretKey;
-  const baseUrl = input.baseUrl?.trim() || existing.baseUrl || "https://portal.packzy.com/api/v1";
-  const autoSend = input.autoSendConfirmed ?? existing.autoSendConfirmed;
+  const current = await getAllCourierConfigs(userId);
+  const creds = input.credentials ?? {};
+  const autoSend = input.autoSendConfirmed ?? current.autoSendConfirmed;
+  const defaultCourier = input.setAsDefault ? provider : current.defaultCourier;
 
-  await pool.query(
-    `INSERT INTO client_integrations (
-       user_id, steadfast_api_key, steadfast_secret_key, steadfast_base_url, courier_auto_send
-     )
-     VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (user_id) DO UPDATE SET
-       steadfast_api_key = EXCLUDED.steadfast_api_key,
-       steadfast_secret_key = EXCLUDED.steadfast_secret_key,
-       steadfast_base_url = EXCLUDED.steadfast_base_url,
-       courier_auto_send = EXCLUDED.courier_auto_send,
-       updated_at = NOW()`,
-    [userId, apiKey, secretKey, baseUrl, autoSend],
-  );
+  if (provider === "steadfast") {
+    const apiKey = typeof creds.apiKey === "string" ? creds.apiKey.trim() : current.steadfast.apiKey;
+    const secretKey =
+      typeof creds.secretKey === "string" && creds.secretKey.trim() !== ""
+        ? creds.secretKey.trim()
+        : current.steadfast.secretKey;
+    const baseUrl =
+      typeof creds.baseUrl === "string" && creds.baseUrl.trim()
+        ? creds.baseUrl.trim()
+        : current.steadfast.baseUrl;
 
-  return getSteadfastConfig(userId);
-}
-
-async function requireSteadfastCredentials(userId: string): Promise<SteadfastCredentials> {
-  const cfg = await getSteadfastConfig(userId);
-  if (!cfg.apiKey || !cfg.secretKey) {
-    throw new AppError(
-      400,
-      "Steadfast API credentials are not configured. Add your API Key & Secret Key in Dashboard → Integrations → Courier & Delivery.",
+    await pool.query(
+      `INSERT INTO client_integrations (
+         user_id, steadfast_api_key, steadfast_secret_key, steadfast_base_url, courier_auto_send, default_courier
+       )
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (user_id) DO UPDATE SET
+         steadfast_api_key = EXCLUDED.steadfast_api_key,
+         steadfast_secret_key = EXCLUDED.steadfast_secret_key,
+         steadfast_base_url = EXCLUDED.steadfast_base_url,
+         courier_auto_send = EXCLUDED.courier_auto_send,
+         default_courier = EXCLUDED.default_courier,
+         updated_at = NOW()`,
+      [userId, apiKey, secretKey, baseUrl, autoSend, defaultCourier],
     );
+  } else if (provider === "pathao") {
+    const nextPathao: PathaoCredentials = {
+      clientId: typeof creds.clientId === "string" ? creds.clientId.trim() : current.pathao.clientId,
+      clientSecret:
+        typeof creds.clientSecret === "string" && creds.clientSecret.trim() !== ""
+          ? creds.clientSecret.trim()
+          : current.pathao.clientSecret,
+      username: typeof creds.username === "string" ? creds.username.trim() : current.pathao.username,
+      password:
+        typeof creds.password === "string" && creds.password.trim() !== ""
+          ? creds.password.trim()
+          : current.pathao.password,
+      storeId: typeof creds.storeId === "string" ? creds.storeId.trim() : current.pathao.storeId,
+      sandbox: typeof creds.sandbox === "boolean" ? creds.sandbox : current.pathao.sandbox,
+    };
+
+    await pool.query(
+      `INSERT INTO client_integrations (user_id, pathao_config, courier_auto_send, default_courier)
+       VALUES ($1, $2::jsonb, $3, $4)
+       ON CONFLICT (user_id) DO UPDATE SET
+         pathao_config = EXCLUDED.pathao_config,
+         courier_auto_send = EXCLUDED.courier_auto_send,
+         default_courier = EXCLUDED.default_courier,
+         updated_at = NOW()`,
+      [userId, JSON.stringify(nextPathao), autoSend, defaultCourier],
+    );
+  } else if (provider === "redx") {
+    const nextRedx: RedxCredentials = {
+      accessToken:
+        typeof creds.accessToken === "string" && creds.accessToken.trim() !== ""
+          ? creds.accessToken.trim()
+          : current.redx.accessToken,
+      pickupStoreId:
+        typeof creds.pickupStoreId === "string" ? creds.pickupStoreId.trim() : current.redx.pickupStoreId,
+      sandbox: typeof creds.sandbox === "boolean" ? creds.sandbox : current.redx.sandbox,
+    };
+
+    await pool.query(
+      `INSERT INTO client_integrations (user_id, redx_config, courier_auto_send, default_courier)
+       VALUES ($1, $2::jsonb, $3, $4)
+       ON CONFLICT (user_id) DO UPDATE SET
+         redx_config = EXCLUDED.redx_config,
+         courier_auto_send = EXCLUDED.courier_auto_send,
+         default_courier = EXCLUDED.default_courier,
+         updated_at = NOW()`,
+      [userId, JSON.stringify(nextRedx), autoSend, defaultCourier],
+    );
+  } else {
+    throw new AppError(400, `Unsupported courier provider: ${provider}`);
   }
-  return { apiKey: cfg.apiKey, secretKey: cfg.secretKey, baseUrl: cfg.baseUrl };
+
+  return getAllCourierConfigs(userId);
 }
 
-export async function sendOrderToCourier(userId: string, orderIdOrCode: string) {
-  const creds = await requireSteadfastCredentials(userId);
+export async function testCourierConnection(userId: string, provider: CourierProvider) {
+  const configs = await getAllCourierConfigs(userId);
+
+  if (provider === "steadfast") {
+    if (!configs.steadfast.apiKey || !configs.steadfast.secretKey) {
+      throw new AppError(400, "Save your Steadfast API Key and Secret Key first.");
+    }
+    return testSteadfastConnection(configs.steadfast);
+  }
+
+  if (provider === "pathao") {
+    if (
+      !configs.pathao.clientId ||
+      !configs.pathao.clientSecret ||
+      !configs.pathao.username ||
+      !configs.pathao.password
+    ) {
+      throw new AppError(400, "Save your Pathao Client ID, Client Secret, Email, and Password first.");
+    }
+    return testPathaoConnection(configs.pathao);
+  }
+
+  if (provider === "redx") {
+    if (!configs.redx.accessToken) {
+      throw new AppError(400, "Save your RedX API Access Token first.");
+    }
+    return testRedxConnection(configs.redx);
+  }
+
+  throw new AppError(400, `Unsupported courier provider: ${provider}`);
+}
+
+export async function sendOrderToCourier(
+  userId: string,
+  orderIdOrCode: string,
+  requestedProvider?: CourierProvider,
+) {
+  const configs = await getAllCourierConfigs(userId);
+  const provider: CourierProvider = requestedProvider || configs.defaultCourier || "steadfast";
 
   const res = await pool.query<DbOrderRow>(
     `SELECT o.*, lp.slug AS page_slug, lp.product_name
@@ -135,45 +266,108 @@ export async function sendOrderToCourier(userId: string, orderIdOrCode: string) 
   );
 
   const order = res.rows[0];
-  if (!order) {
-    throw new AppError(404, "Order not found");
-  }
+  if (!order) throw new AppError(404, "Order not found");
   if (order.status === "incomplete") {
-    throw new AppError(400, "Convert this incomplete lead to a real order before sending to courier.");
+    throw new AppError(400, "Convert this incomplete lead to a real order before dispatching.");
   }
   if (order.tracking_code) {
-    throw new AppError(409, `Order ${order.order_code} is already booked with tracking ${order.tracking_code}.`);
+    throw new AppError(409, `Order ${order.order_code} is already booked (${order.tracking_code}).`);
   }
 
-  const booking = await createSteadfastOrder(creds, {
-    invoice: order.order_code,
-    recipient_name: order.customer_name,
-    recipient_phone: order.customer_phone,
-    recipient_address: order.customer_address || "Dhaka, Bangladesh",
-    cod_amount: Math.round(Number(order.total_amount)),
-    note: `${order.product_name} (Qty ${order.quantity})`,
-  });
+  let booking: { consignmentId: string; trackingCode: string; courierStatus: string };
+
+  if (provider === "steadfast") {
+    if (!configs.steadfast.connected) {
+      throw new AppError(400, "Steadfast is not connected. Add credentials in Integrations → Courier & Delivery.");
+    }
+    booking = await createSteadfastOrder(configs.steadfast, {
+      invoice: order.order_code,
+      recipient_name: order.customer_name,
+      recipient_phone: order.customer_phone,
+      recipient_address: order.customer_address || "Dhaka, Bangladesh",
+      cod_amount: Math.round(Number(order.total_amount)),
+      note: `${order.product_name} (Qty ${order.quantity})`,
+    });
+  } else if (provider === "pathao") {
+    if (!configs.pathao.connected) {
+      throw new AppError(400, "Pathao is not connected. Add credentials in Integrations → Courier & Delivery.");
+    }
+    booking = await createPathaoOrder(configs.pathao, {
+      invoice: order.order_code,
+      recipientName: order.customer_name,
+      recipientPhone: order.customer_phone,
+      recipientAddress: order.customer_address || "Dhaka, Bangladesh",
+      codAmount: Number(order.total_amount),
+      quantity: order.quantity,
+      description: order.product_name,
+    });
+  } else if (provider === "redx") {
+    if (!configs.redx.connected) {
+      throw new AppError(400, "RedX is not connected. Add credentials in Integrations → Courier & Delivery.");
+    }
+    booking = await createRedxParcel(configs.redx, {
+      invoice: order.order_code,
+      customerName: order.customer_name,
+      customerPhone: order.customer_phone,
+      customerAddress: order.customer_address || "Dhaka, Bangladesh",
+      deliveryZone: order.delivery_zone,
+      codAmount: Number(order.total_amount),
+      instruction: `${order.product_name} (Qty ${order.quantity})`,
+    });
+  } else {
+    throw new AppError(400, `Unsupported courier provider: ${provider}`);
+  }
 
   const updated = await pool.query<DbOrderRow>(
     `UPDATE orders o
-     SET courier_provider = 'steadfast',
-         consignment_id = $1,
-         tracking_code = $2,
-         courier_status = $3,
+     SET courier_provider = $1,
+         consignment_id = $2,
+         tracking_code = $3,
+         courier_status = $4,
          courier_synced_at = NOW(),
          status = 'shipped',
          updated_at = NOW()
      FROM landing_pages lp
-     WHERE o.page_id = lp.id AND o.id = $4
+     WHERE o.page_id = lp.id AND o.id = $5
      RETURNING o.*, lp.slug AS page_slug, lp.product_name`,
-    [booking.consignmentId, booking.trackingCode, booking.courierStatus, order.id],
+    [provider, booking.consignmentId, booking.trackingCode, booking.courierStatus, order.id],
   );
 
   return mapOrder(updated.rows[0]);
 }
 
+async function fetchStatusForOrder(
+  configs: Awaited<ReturnType<typeof getAllCourierConfigs>>,
+  row: { courier_provider: string | null; consignment_id: string | null; tracking_code: string | null },
+): Promise<{ rawStatus: string; mappedStatus: "shipped" | "delivered" | "cancelled" | "returned" }> {
+  const provider = (row.courier_provider || "steadfast") as CourierProvider;
+
+  if (provider === "pathao") {
+    if (!configs.pathao.connected) throw new AppError(400, "Pathao credentials are not configured.");
+    const id = row.consignment_id || row.tracking_code;
+    if (!id) throw new AppError(400, "Missing Pathao consignment ID.");
+    const rawStatus = await fetchPathaoOrderStatus(configs.pathao, id);
+    return { rawStatus, mappedStatus: mapPathaoStatusToOrderStatus(rawStatus) };
+  }
+
+  if (provider === "redx") {
+    if (!configs.redx.connected) throw new AppError(400, "RedX credentials are not configured.");
+    const id = row.tracking_code || row.consignment_id;
+    if (!id) throw new AppError(400, "Missing RedX tracking ID.");
+    const rawStatus = await fetchRedxDeliveryStatus(configs.redx, id);
+    return { rawStatus, mappedStatus: mapRedxStatusToOrderStatus(rawStatus) };
+  }
+
+  if (!configs.steadfast.connected) throw new AppError(400, "Steadfast credentials are not configured.");
+  const rawStatus = await fetchSteadfastDeliveryStatus(configs.steadfast, {
+    consignmentId: row.consignment_id,
+    trackingCode: row.tracking_code,
+  });
+  return { rawStatus, mappedStatus: mapSteadfastStatusToOrderStatus(rawStatus) };
+}
+
 export async function syncSingleOrderCourier(userId: string, orderIdOrCode: string) {
-  const creds = await requireSteadfastCredentials(userId);
+  const configs = await getAllCourierConfigs(userId);
 
   const res = await pool.query<DbOrderRow>(
     `SELECT o.*, lp.slug AS page_slug, lp.product_name
@@ -185,15 +379,9 @@ export async function syncSingleOrderCourier(userId: string, orderIdOrCode: stri
   );
 
   const order = res.rows[0];
-  if (!order) {
-    throw new AppError(404, "Order not found");
-  }
+  if (!order) throw new AppError(404, "Order not found");
 
-  const rawStatus = await fetchSteadfastDeliveryStatus(creds, {
-    consignmentId: order.consignment_id,
-    trackingCode: order.tracking_code,
-  });
-  const mappedStatus = mapSteadfastStatusToOrderStatus(rawStatus);
+  const { rawStatus, mappedStatus } = await fetchStatusForOrder(configs, order);
 
   const updated = await pool.query<DbOrderRow>(
     `UPDATE orders o
@@ -211,14 +399,19 @@ export async function syncSingleOrderCourier(userId: string, orderIdOrCode: stri
 }
 
 export async function syncAllShippedOrders(userId: string) {
-  const creds = await requireSteadfastCredentials(userId);
+  const configs = await getAllCourierConfigs(userId);
 
-  const res = await pool.query<{ id: number; consignment_id: string | null; tracking_code: string | null; status: string }>(
-    `SELECT id, consignment_id, tracking_code, status
+  const res = await pool.query<{
+    id: number;
+    courier_provider: string | null;
+    consignment_id: string | null;
+    tracking_code: string | null;
+    status: string;
+  }>(
+    `SELECT id, courier_provider, consignment_id, tracking_code, status
      FROM orders
      WHERE user_id = $1
-       AND courier_provider = 'steadfast'
-       AND status IN ('shipped')
+       AND status = 'shipped'
        AND (consignment_id IS NOT NULL OR tracking_code IS NOT NULL)
      LIMIT 50`,
     [userId],
@@ -229,11 +422,7 @@ export async function syncAllShippedOrders(userId: string) {
 
   for (const row of res.rows) {
     try {
-      const rawStatus = await fetchSteadfastDeliveryStatus(creds, {
-        consignmentId: row.consignment_id,
-        trackingCode: row.tracking_code,
-      });
-      const mappedStatus = mapSteadfastStatusToOrderStatus(rawStatus);
+      const { rawStatus, mappedStatus } = await fetchStatusForOrder(configs, row);
       await pool.query(
         `UPDATE orders
          SET courier_status = $1, status = $2, courier_synced_at = NOW(), updated_at = NOW()
@@ -250,25 +439,49 @@ export async function syncAllShippedOrders(userId: string) {
   return { synced, updated, totalChecked: res.rows.length };
 }
 
-/**
- * Handles real-time Steadfast delivery status webhooks.
- * Steadfast sends `{ consignment_id, invoice, status, tracking_message, ... }`.
- */
-export async function handleSteadfastWebhook(payload: Record<string, unknown>) {
-  const consignmentId = payload.consignment_id ? String(payload.consignment_id) : null;
-  const invoice = typeof payload.invoice === "string" ? payload.invoice.trim() : null;
+export async function handleCourierWebhook(
+  provider: CourierProvider,
+  payload: Record<string, unknown>,
+) {
+  const consignmentId =
+    payload.consignment_id
+      ? String(payload.consignment_id)
+      : payload.tracking_number
+        ? String(payload.tracking_number)
+        : payload.tracking_id
+          ? String(payload.tracking_id)
+          : null;
+
+  const invoice =
+    typeof payload.invoice === "string"
+      ? payload.invoice.trim()
+      : typeof payload.merchant_order_id === "string"
+        ? payload.merchant_order_id.trim()
+        : typeof payload.merchant_invoice_id === "string"
+          ? payload.merchant_invoice_id.trim()
+          : null;
+
   const rawStatus =
     typeof payload.status === "string"
       ? payload.status
       : typeof payload.delivery_status === "string"
         ? payload.delivery_status
-        : null;
+        : typeof payload.order_status === "string"
+          ? payload.order_status
+          : typeof payload.event === "string"
+            ? payload.event
+            : null;
 
   if (!rawStatus || (!consignmentId && !invoice)) {
     return { updated: false };
   }
 
-  const mappedStatus = mapSteadfastStatusToOrderStatus(rawStatus);
+  const mappedStatus =
+    provider === "pathao"
+      ? mapPathaoStatusToOrderStatus(rawStatus)
+      : provider === "redx"
+        ? mapRedxStatusToOrderStatus(rawStatus)
+        : mapSteadfastStatusToOrderStatus(rawStatus);
 
   const res = await pool.query(
     `UPDATE orders
@@ -276,10 +489,10 @@ export async function handleSteadfastWebhook(payload: Record<string, unknown>) {
          status = $2,
          courier_synced_at = NOW(),
          updated_at = NOW()
-     WHERE ($3::text IS NOT NULL AND consignment_id = $3)
+     WHERE ($3::text IS NOT NULL AND (consignment_id = $3 OR tracking_code = $3))
         OR ($4::text IS NOT NULL AND order_code = $4)`,
     [rawStatus, mappedStatus, consignmentId, invoice],
   );
 
-  return { updated: Boolean(res.rowCount), status: mappedStatus, courierStatus: rawStatus };
+  return { updated: Boolean(res.rowCount), provider, status: mappedStatus, courierStatus: rawStatus };
 }
