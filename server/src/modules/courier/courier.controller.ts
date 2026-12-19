@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../../utils/AppError";
 import * as courierService from "./courier.service";
 import type { CourierProvider } from "./courier.service";
+import { checkCustomerFraud } from "./fraud.service";
 
 const VALID_PROVIDERS: CourierProvider[] = ["steadfast", "pathao", "redx"];
 
@@ -72,6 +73,19 @@ export async function syncOrderCourier(req: Request, res: Response, next: NextFu
 export async function syncAllShipped(req: Request, res: Response, next: NextFunction) {
   try {
     const data = await courierService.syncAllShippedOrders(req.authUser!.id);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function fraudCheck(req: Request, res: Response, next: NextFunction) {
+  try {
+    const phone = String(req.body?.phone ?? "").trim();
+    if (!phone) {
+      throw new AppError(400, "Phone number is required.");
+    }
+    const data = await checkCustomerFraud(req.authUser!.id, phone);
     res.json({ success: true, data });
   } catch (error) {
     next(error);

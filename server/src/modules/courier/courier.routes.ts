@@ -9,7 +9,8 @@ router.get("/client/integrations/couriers", requireAuth, courierController.getAl
 router.patch("/client/integrations/courier/:provider", requireAuth, courierController.saveCourierConfig);
 router.post("/client/integrations/courier/:provider/test", requireAuth, courierController.testCourierConnection);
 
-// Order dispatch & live status sync
+// Order dispatch, fraud check & live status sync
+router.post("/client/orders/fraud-check", requireAuth, courierController.fraudCheck);
 router.post("/client/orders/courier/sync-all", requireAuth, courierController.syncAllShipped);
 router.post("/client/orders/:orderId/courier", requireAuth, courierController.sendToCourier);
 router.post("/client/orders/:orderId/courier/sync", requireAuth, courierController.syncOrderCourier);

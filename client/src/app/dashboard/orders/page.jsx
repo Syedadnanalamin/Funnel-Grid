@@ -12,10 +12,12 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  ShieldAlert,
   Truck,
   XCircle,
 } from "lucide-react";
 import { TopBar, PageContainer } from "@/components/dashboard/TopBar";
+import { FraudCheckModal, FraudRiskBadge } from "@/components/dashboard/FraudCheckModal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -26,6 +28,7 @@ import { CopyButton } from "@/components/ui/CopyButton";
 import { DropdownMenu } from "@/components/ui/DropdownMenu";
 import { blockCustomer, getClientOrders, updateOrderStatus } from "@/lib/actions/orders.actions";
 import {
+  checkPhoneFraud,
   getAllCourierConfigs,
   sendOrderToCourier,
   syncAllCourierStatuses,
@@ -103,6 +106,15 @@ export default function OrdersPage() {
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState(null);
   const [error, setError] = useState(null);
+  const [fraudCache, setFraudCache] = useState({});
+  const [fraudModal, setFraudModal] = useState({
+    open: false,
+    phone: "",
+    loading: false,
+    error: null,
+    result: null,
+  });
+  const [blockingFraudPhone, setBlockingFraudPhone] = useState(false);
 
   async function loadOrders() {
     setLoading(true);
@@ -196,6 +208,56 @@ export default function OrdersPage() {
       setNotice(`Blocked ${order.customerPhone}. Future orders from this number will be rejected.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to block number.");
+    }
+  }
+
+  async function handleFraudCheck(phone) {
+    const cached = fraudCache[phone];
+    if (cached) {
+      setFraudModal({ open: true, phone, loading: false, error: null, result: cached });
+      return;
+    }
+
+    setFraudModal({ open: true, phone, loading: true, error: null, result: null });
+    try {
+      const data = await checkPhoneFraud(phone);
+      setFraudCache((prev) => ({ ...prev, [phone]: data }));
+      setFraudModal({ open: true, phone, loading: false, error: null, result: data });
+    } catch (err) {
+      setFraudModal({
+        open: true,
+        phone,
+        loading: false,
+        error: err instanceof ApiError ? err.message : "Could not run Steadfast fraud check.",
+        result: null,
+      });
+    }
+  }
+
+  async function handleBlockFromModal(phone) {
+    setBlockingFraudPhone(true);
+    try {
+      await blockCustomer({
+        type: "phone",
+        value: phone,
+        reason: "Blocked after Steadfast fraud check",
+      });
+      setFraudCache((prev) =>
+        prev[phone]
+          ? { ...prev, [phone]: { ...prev[phone], isBlocked: true, riskLevel: "blocked", riskLabel: "Blocked" } }
+          : prev,
+      );
+      setFraudModal((prev) => ({
+        ...prev,
+        result: prev.result
+          ? { ...prev.result, isBlocked: true, riskLevel: "blocked", riskLabel: "Blocked" }
+          : prev.result,
+      }));
+      setNotice(`Blocked ${phone}. Future orders from this number will be rejected.`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to block number.");
+    } finally {
+      setBlockingFraudPhone(false);
     }
   }
 
@@ -361,7 +423,25 @@ export default function OrdersPage() {
                         </td>
                         <td className="px-4 py-3.5 align-top">
                           <p className="font-medium text-ink">{order.customerName}</p>
-                          <p className="mt-0.5 text-xs text-stone-text tabular-nums">{order.customerPhone}</p>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs text-stone-text tabular-nums">{order.customerPhone}</span>
+                            {fraudCache[order.customerPhone] ? (
+                              <FraudRiskBadge
+                                result={fraudCache[order.customerPhone]}
+                                onClick={() => handleFraudCheck(order.customerPhone)}
+                              />
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleFraudCheck(order.customerPhone)}
+                                title="Check Steadfast delivery ratio & fraud reports"
+                                className="inline-flex items-center gap-1 rounded border border-line bg-recessed px-1.5 py-0.5 text-[10px] font-medium text-stone-text transition hover:border-zinc-300 hover:text-ink"
+                              >
+                                <ShieldAlert className="size-2.5 text-brand" strokeWidth={1.75} />
+                                Check
+                              </button>
+                            )}
+                          </div>
                           {order.customerAddress ? (
                             <p className="mt-0.5 max-w-[220px] truncate text-[11px] text-muted">{order.customerAddress}</p>
                           ) : null}
@@ -494,6 +574,17 @@ export default function OrdersPage() {
           </div>
         </Card>
       </PageContainer>
+
+      <FraudCheckModal
+        open={fraudModal.open}
+        phone={fraudModal.phone}
+        loading={fraudModal.loading}
+        error={fraudModal.error}
+        result={fraudModal.result}
+        blocking={blockingFraudPhone}
+        onClose={() => setFraudModal((prev) => ({ ...prev, open: false }))}
+        onBlock={handleBlockFromModal}
+      />
     </>
   );
 }

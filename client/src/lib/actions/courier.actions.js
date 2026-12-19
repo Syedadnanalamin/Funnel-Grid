@@ -17,3 +17,6 @@ export const syncOrderCourierStatus = (orderId) =>
 
 export const syncAllCourierStatuses = () =>
   apiPost("/client/orders/courier/sync-all", {});
+
+export const checkPhoneFraud = (phone) =>
+  apiPost("/client/orders/fraud-check", { phone });
