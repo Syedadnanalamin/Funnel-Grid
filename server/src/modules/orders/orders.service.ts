@@ -2,6 +2,7 @@ import { pool } from "../../config/db";
 import { AppError } from "../../utils/AppError";
 import { ensureSubscription } from "../subscriptions/subscriptions.service";
 import { trackPurchaseCapi } from "../integrations/integrations.service";
+import { createNotification } from "../notifications/notifications.service";
 import {
   normalizeBdPhone,
   type BlockEntityInput,
@@ -200,6 +201,14 @@ export async function captureIncompleteOrder(
     ],
   );
 
+  void createNotification({
+    userId: page.user_id,
+    type: "incomplete_lead",
+    title: `Incomplete Lead · ${input.customerPhone}`,
+    message: `${input.customerName || "A visitor"} started ordering ${page.product_name} (৳${Math.round(total).toLocaleString("en-US")}).`,
+    href: "/dashboard/incomplete-orders",
+  });
+
   return { captured: true };
 }
 
@@ -321,6 +330,15 @@ export async function createPublicOrder(
     meta,
   ).catch((err) => {
     console.warn("Meta CAPI Purchase warning:", err instanceof Error ? err.message : err);
+  });
+
+  // Notify seller of new COD order (non-blocking)
+  void createNotification({
+    userId: page.user_id,
+    type: "new_order",
+    title: `New COD Order · ${orderCode}`,
+    message: `${input.customerName} (${input.customerPhone}) ordered ${page.product_name} × ${input.quantity} — ৳${Math.round(total).toLocaleString("en-US")}.`,
+    href: "/dashboard/orders",
   });
 
   return { orderId: orderCode, total };

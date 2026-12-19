@@ -1,5 +1,6 @@
-import { Bell, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { Breadcrumbs } from "@/components/ui/PageHeader";
+import { NotificationBell } from "@/components/dashboard/NotificationBell";
 import { cn } from "@/lib/utils";
 /** Sticky header with breadcrumbs on the left and a quick action bar on the right. */
 export function TopBar({ crumbs, actions, className }) {
@@ -11,10 +12,7 @@ export function TopBar({ crumbs, actions, className }) {
           <span className="flex-1">Search…</span>
           <kbd className="rounded border border-line bg-surface px-1 text-[10px] font-medium text-stone-text">Ctrl K</kbd>
         </div>
-        <button type="button" aria-label="Notifications" className="relative hidden size-8 items-center justify-center rounded-md text-stone-text transition-colors hover:bg-recessed hover:text-ink sm:inline-flex">
-          <Bell className="size-4" strokeWidth={1.75}/>
-          <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-brand"/>
-        </button>
+        <NotificationBell />
         {actions}
       </div>
     </header>);

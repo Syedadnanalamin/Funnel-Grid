@@ -1,5 +1,6 @@
 import { pool } from "../../config/db";
 import { AppError } from "../../utils/AppError";
+import { createNotification } from "../notifications/notifications.service";
 import {
   createSteadfastOrder,
   fetchSteadfastDeliveryStatus,
@@ -395,6 +396,20 @@ export async function syncSingleOrderCourier(userId: string, orderIdOrCode: stri
     [rawStatus, mappedStatus, order.id],
   );
 
+  if (
+    mappedStatus !== order.status &&
+    (mappedStatus === "delivered" || mappedStatus === "cancelled" || mappedStatus === "returned")
+  ) {
+    const label = mappedStatus.charAt(0).toUpperCase() + mappedStatus.slice(1);
+    void createNotification({
+      userId,
+      type: "courier_status",
+      title: `Parcel ${label} · ${order.order_code}`,
+      message: `${order.customer_name} (${order.customer_phone}) parcel is now ${label.toLowerCase()} via courier.`,
+      href: "/dashboard/orders",
+    });
+  }
+
   return mapOrder(updated.rows[0]);
 }
 
@@ -483,16 +498,37 @@ export async function handleCourierWebhook(
         ? mapRedxStatusToOrderStatus(rawStatus)
         : mapSteadfastStatusToOrderStatus(rawStatus);
 
-  const res = await pool.query(
+  const res = await pool.query<{
+    user_id: string;
+    order_code: string;
+    customer_name: string;
+    customer_phone: string;
+  }>(
     `UPDATE orders
      SET courier_status = $1,
          status = $2,
          courier_synced_at = NOW(),
          updated_at = NOW()
      WHERE ($3::text IS NOT NULL AND (consignment_id = $3 OR tracking_code = $3))
-        OR ($4::text IS NOT NULL AND order_code = $4)`,
+        OR ($4::text IS NOT NULL AND order_code = $4)
+     RETURNING user_id, order_code, customer_name, customer_phone`,
     [rawStatus, mappedStatus, consignmentId, invoice],
   );
+
+  const row = res.rows[0];
+  if (
+    row &&
+    (mappedStatus === "delivered" || mappedStatus === "cancelled" || mappedStatus === "returned")
+  ) {
+    const label = mappedStatus.charAt(0).toUpperCase() + mappedStatus.slice(1);
+    void createNotification({
+      userId: row.user_id,
+      type: "courier_status",
+      title: `Parcel ${label} · ${row.order_code}`,
+      message: `${row.customer_name} (${row.customer_phone}) updated to ${label.toLowerCase()} via ${provider}.`,
+      href: "/dashboard/orders",
+    });
+  }
 
   return { updated: Boolean(res.rowCount), provider, status: mappedStatus, courierStatus: rawStatus };
 }
