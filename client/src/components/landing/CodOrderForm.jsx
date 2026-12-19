@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AlertCircle, CheckCircle2, Loader2, Minus, Plus } from "lucide-react";
 import { captureIncompleteOrder, createCodOrder } from "@/lib/actions/orders.actions";
 import { ApiError } from "@/lib/core/apiClient";
@@ -11,6 +12,7 @@ const fieldClass =
   "h-12 w-full rounded-md border border-line bg-surface px-3.5 text-[15px] text-ink placeholder:text-muted transition-[border-color,box-shadow] duration-150 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/15";
 
 export function CodOrderForm({ page, preview = false }) {
+  const router = useRouter();
   const t = LANDING_COPY[page.language];
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -73,7 +75,16 @@ export function CodOrderForm({ page, preview = false }) {
         deliveryZone: zone,
         quantity,
       });
-      setOrderId(result.orderId);
+
+      const params = new URLSearchParams({
+        order: result.orderId,
+        total: String(result.total ?? total),
+        qty: String(quantity),
+        name: name.trim(),
+        product: page.productName,
+        lang: page.language,
+      });
+      router.push(`/p/${page.slug}/thank-you?${params.toString()}`);
     } catch (error) {
       setSubmitError(error instanceof ApiError ? error.message : "Could not place order. Please try again.");
     } finally {
