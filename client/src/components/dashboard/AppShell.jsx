@@ -2,7 +2,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CreditCard, FilePlus2, Files, Globe2, LayoutDashboard, Menu, Package, Plug, ReceiptText, Users, X, } from "lucide-react";
+import { CreditCard, FilePlus2, Files, Globe2, LayoutDashboard, Menu, Package, PhoneMissed, Plug, ReceiptText, Users, X, } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 import { ProgressMeter } from "@/components/ui/ProgressMeter";
 import { SignOutButton } from "@/components/auth/SignOutButton";
@@ -24,6 +24,7 @@ const NAV = {
             label: "Commerce",
             items: [
                 { label: "Orders", href: "/dashboard/orders", icon: Package },
+                { label: "Incomplete Orders", href: "/dashboard/incomplete-orders", icon: PhoneMissed },
                 { label: "Integrations", href: "/dashboard/integrations", icon: Plug },
                 { label: "Billing", href: "/dashboard/billing", icon: CreditCard },
             ],

@@ -38,7 +38,7 @@ export const captureIncompleteOrderSchema = z.object({
 export type CaptureIncompleteOrderInput = z.infer<typeof captureIncompleteOrderSchema>;
 
 export const updateOrderStatusSchema = z.object({
-  status: z.enum(["incomplete", "pending", "confirmed", "shipped", "cancelled"]),
+  status: z.enum(["incomplete", "pending", "confirmed", "shipped", "delivered", "cancelled", "returned"]),
 });
 
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;

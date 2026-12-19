@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, CheckCircle2, Loader2, Minus, Plus } from "lucide-react";
 import { captureIncompleteOrder, createCodOrder } from "@/lib/actions/orders.actions";
@@ -25,8 +25,33 @@ export function CodOrderForm({ page, preview = false }) {
   const [submitError, setSubmitError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [orderId, setOrderId] = useState(null);
-  const lastCapturedPhone = useRef("");
+  const lastCapturedKey = useRef("");
   const firedCheckoutRef = useRef(false);
+
+  // Auto-capture incomplete lead whenever a valid 11-digit BD phone is entered
+  // (debounced 1.2s) even if the buyer never clicks Purchase.
+  useEffect(() => {
+    if (preview || orderId || submitting) return;
+    const cleanPhone = phone.trim();
+    if (!isValidBdPhone(cleanPhone)) return;
+
+    const snapshot = `${cleanPhone}|${name.trim()}|${address.trim()}|${zone}|${quantity}`;
+    if (lastCapturedKey.current === snapshot) return;
+
+    const timer = setTimeout(() => {
+      lastCapturedKey.current = snapshot;
+      captureIncompleteOrder({
+        pageSlug: page.slug,
+        customerName: name.trim(),
+        customerPhone: cleanPhone,
+        customerAddress: address.trim(),
+        deliveryZone: zone,
+        quantity,
+      }).catch(() => {});
+    }, 1200);
+
+    return () => clearTimeout(timer);
+  }, [preview, orderId, submitting, phone, name, address, zone, quantity, page.slug]);
 
   function fireInitiateCheckoutOnce() {
     if (preview || firedCheckoutRef.current) return;
@@ -73,11 +98,12 @@ export function CodOrderForm({ page, preview = false }) {
   }
 
   function handlePhoneBlur() {
-    if (preview) return;
+    if (preview || orderId) return;
     const cleanPhone = phone.trim();
-    if (!isValidBdPhone(cleanPhone) || lastCapturedPhone.current === cleanPhone) return;
-    lastCapturedPhone.current = cleanPhone;
-    // Fire-and-forget incomplete lead capture for abandoned-cart follow-up
+    if (!isValidBdPhone(cleanPhone)) return;
+    const snapshot = `${cleanPhone}|${name.trim()}|${address.trim()}|${zone}|${quantity}`;
+    if (lastCapturedKey.current === snapshot) return;
+    lastCapturedKey.current = snapshot;
     captureIncompleteOrder({
       pageSlug: page.slug,
       customerName: name.trim(),

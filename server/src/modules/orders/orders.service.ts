@@ -25,8 +25,12 @@ interface DbOrderRow {
   unit_price: string;
   delivery_fee: string;
   total_amount: string;
-  status: "incomplete" | "pending" | "confirmed" | "shipped" | "cancelled";
+  status: "incomplete" | "pending" | "confirmed" | "shipped" | "delivered" | "cancelled" | "returned";
+  courier_provider: string | null;
+  consignment_id: string | null;
   tracking_code: string | null;
+  courier_status: string | null;
+  courier_synced_at: Date | null;
   created_at: Date;
 }
 
@@ -56,7 +60,11 @@ function mapOrderRow(row: DbOrderRow) {
     deliveryFee: Number(row.delivery_fee),
     total: Number(row.total_amount),
     status: row.status,
+    courierProvider: row.courier_provider ?? undefined,
+    consignmentId: row.consignment_id ?? undefined,
     trackingCode: row.tracking_code ?? undefined,
+    courierStatus: row.courier_status ?? undefined,
+    courierSyncedAt: row.courier_synced_at ? new Date(row.courier_synced_at).toISOString() : undefined,
     createdAt: new Date(row.created_at).toISOString(),
   };
 }
@@ -295,6 +303,9 @@ export async function listClientOrders(
   if (filters.status && filters.status !== "all") {
     params.push(filters.status);
     conditions.push(`o.status = $${params.length}`);
+  } else {
+    // Keep main orders list clean — incomplete leads have their own dedicated page
+    conditions.push(`o.status <> 'incomplete'`);
   }
 
   if (filters.search && filters.search.trim()) {
@@ -316,6 +327,43 @@ export async function listClientOrders(
   );
 
   return res.rows.map(mapOrderRow);
+}
+
+export async function listIncompleteOrders(userId: string, search?: string) {
+  const params: unknown[] = [userId];
+  const conditions = [`o.user_id = $1`, `o.status = 'incomplete'`];
+
+  if (search && search.trim()) {
+    params.push(`%${search.trim()}%`);
+    const idx = params.length;
+    conditions.push(
+      `(o.order_code ILIKE $${idx} OR o.customer_name ILIKE $${idx} OR o.customer_phone ILIKE $${idx} OR lp.product_name ILIKE $${idx})`,
+    );
+  }
+
+  const res = await pool.query<DbOrderRow>(
+    `SELECT o.*, lp.slug AS page_slug, lp.product_name
+     FROM orders o
+     INNER JOIN landing_pages lp ON lp.id = o.page_id
+     WHERE ${conditions.join(" AND ")}
+     ORDER BY o.updated_at DESC
+     LIMIT 200`,
+    params,
+  );
+
+  return res.rows.map(mapOrderRow);
+}
+
+export async function deleteIncompleteOrder(userId: string, orderIdOrCode: string) {
+  const res = await pool.query(
+    `DELETE FROM orders
+     WHERE user_id = $1 AND status = 'incomplete' AND (order_code = $2 OR id::text = $2)`,
+    [userId, orderIdOrCode],
+  );
+  if (!res.rowCount) {
+    throw new AppError(404, "Incomplete order not found");
+  }
+  return { deleted: true };
 }
 
 export async function updateOrderStatus(
@@ -365,7 +413,7 @@ export async function getClientDashboardStats(userId: string) {
       `SELECT
          COUNT(*) FILTER (WHERE status <> 'incomplete' AND created_at >= CURRENT_DATE)::text AS todays_orders,
          COUNT(*) FILTER (WHERE status = 'incomplete')::text AS incomplete_leads,
-         COUNT(*) FILTER (WHERE status IN ('confirmed', 'shipped') AND created_at >= CURRENT_DATE - INTERVAL '6 days')::text AS confirmed_7d
+         COUNT(*) FILTER (WHERE status IN ('confirmed', 'shipped', 'delivered') AND created_at >= CURRENT_DATE - INTERVAL '6 days')::text AS confirmed_7d
        FROM orders
        WHERE user_id = $1`,
       [userId],
@@ -378,7 +426,7 @@ export async function getClientDashboardStats(userId: string) {
          TO_CHAR(days.d, 'Dy') AS day,
          TO_CHAR(days.d, 'DD Mon') AS date,
          COUNT(o.id) FILTER (WHERE o.status <> 'incomplete')::text AS orders,
-         COUNT(o.id) FILTER (WHERE o.status IN ('confirmed', 'shipped'))::text AS confirmed
+         COUNT(o.id) FILTER (WHERE o.status IN ('confirmed', 'shipped', 'delivered'))::text AS confirmed
        FROM days
        LEFT JOIN orders o
          ON o.user_id = $1 AND o.created_at::date = days.d
@@ -390,7 +438,7 @@ export async function getClientDashboardStats(userId: string) {
       `SELECT o.*, lp.slug AS page_slug, lp.product_name
        FROM orders o
        INNER JOIN landing_pages lp ON lp.id = o.page_id
-       WHERE o.user_id = $1
+       WHERE o.user_id = $1 AND o.status <> 'incomplete'
        ORDER BY o.created_at DESC
        LIMIT 6`,
       [userId],

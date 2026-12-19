@@ -1,7 +1,13 @@
-import { apiGet, apiPatch, apiPost } from "@/lib/core/apiClient";
+import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/core/apiClient";
 
 export const getClientOrders = (status, search) =>
   apiGet("/client/orders", { query: { status, search } });
+
+export const getIncompleteOrders = (search) =>
+  apiGet("/client/incomplete-orders", { query: { search } });
+
+export const deleteIncompleteOrder = (orderId) =>
+  apiDelete(`/client/incomplete-orders/${orderId}`);
 
 export const getDashboardStats = () =>
   apiGet("/client/orders/stats");

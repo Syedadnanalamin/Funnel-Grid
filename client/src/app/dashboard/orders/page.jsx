@@ -1,7 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, Ban, CheckCircle2, Download, Loader2, RefreshCw, Search, Truck, XCircle } from "lucide-react";
+import {
+  AlertCircle,
+  Ban,
+  CheckCircle2,
+  Download,
+  Loader2,
+  PackageCheck,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Truck,
+  XCircle,
+} from "lucide-react";
 import { TopBar, PageContainer } from "@/components/dashboard/TopBar";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
@@ -11,12 +23,29 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { OrderStatusBadge } from "@/components/ui/Badge";
 import { DropdownMenu } from "@/components/ui/DropdownMenu";
 import { blockCustomer, getClientOrders, updateOrderStatus } from "@/lib/actions/orders.actions";
-import { sendOrderToSteadfast } from "@/lib/actions/courier.actions";
+import {
+  sendOrderToSteadfast,
+  syncAllCourierStatuses,
+  syncOrderCourierStatus,
+} from "@/lib/actions/courier.actions";
 import { ApiError } from "@/lib/core/apiClient";
 import { formatBDT, formatDateTime } from "@/lib/utils";
 
 function exportOrdersToCsv(orders) {
-  const headers = ["Order ID", "Date", "Customer", "Phone", "Address", "Product", "Qty", "Zone", "Total (BDT)", "Status", "Tracking"];
+  const headers = [
+    "Order ID",
+    "Date",
+    "Customer",
+    "Phone",
+    "Address",
+    "Product",
+    "Qty",
+    "Zone",
+    "Total (BDT)",
+    "Status",
+    "Courier Status",
+    "Tracking Code",
+  ];
   const escape = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
   const rows = orders.map((o) =>
     [
@@ -30,6 +59,7 @@ function exportOrdersToCsv(orders) {
       o.deliveryZone,
       o.total,
       o.status,
+      o.courierStatus ?? "",
       o.trackingCode ?? "",
     ]
       .map(escape)
@@ -48,6 +78,8 @@ function exportOrdersToCsv(orders) {
 export default function OrdersPage() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [syncingAll, setSyncingAll] = useState(false);
+  const [busyOrderId, setBusyOrderId] = useState(null);
   const [statusFilter, setStatusFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState(null);
@@ -83,14 +115,45 @@ export default function OrdersPage() {
 
   async function handleSendToSteadfast(order) {
     setError(null);
+    setBusyOrderId(order.id);
     try {
-      const res = await sendOrderToSteadfast(order.id);
-      setOrders((prev) =>
-        prev.map((item) => (item.id === order.id ? { ...item, status: "shipped", trackingCode: res.trackingCode } : item)),
-      );
-      setNotice(`Queued ${order.id} for Steadfast (tracking ${res.trackingCode}).`);
+      const updated = await sendOrderToSteadfast(order.id);
+      setOrders((prev) => prev.map((item) => (item.id === order.id ? updated : item)));
+      setNotice(`Booked ${order.id} with Steadfast (tracking ${updated.trackingCode}).`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not send order to Steadfast.");
+    } finally {
+      setBusyOrderId(null);
+    }
+  }
+
+  async function handleSyncSingle(order) {
+    setError(null);
+    setBusyOrderId(order.id);
+    try {
+      const updated = await syncOrderCourierStatus(order.id);
+      setOrders((prev) => prev.map((item) => (item.id === order.id ? updated : item)));
+      setNotice(
+        `Synced ${order.id}: courier status is "${updated.courierStatus}" → order is now ${updated.status}.`,
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not sync courier status.");
+    } finally {
+      setBusyOrderId(null);
+    }
+  }
+
+  async function handleSyncAll() {
+    setError(null);
+    setSyncingAll(true);
+    try {
+      const res = await syncAllCourierStatuses();
+      setNotice(`Synced ${res.synced} of ${res.totalChecked} shipped parcels (${res.updated} status updates).`);
+      await loadOrders();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to sync courier statuses.");
+    } finally {
+      setSyncingAll(false);
     }
   }
 
@@ -109,7 +172,15 @@ export default function OrdersPage() {
   }
 
   const counts = useMemo(() => {
-    const map = { all: orders.length, incomplete: 0, pending: 0, confirmed: 0, shipped: 0, cancelled: 0 };
+    const map = {
+      all: orders.length,
+      pending: 0,
+      confirmed: 0,
+      shipped: 0,
+      delivered: 0,
+      cancelled: 0,
+      returned: 0,
+    };
     for (const o of orders) {
       if (map[o.status] !== undefined) map[o.status] += 1;
     }
@@ -125,7 +196,8 @@ export default function OrdersPage() {
         order.id.toLowerCase().includes(q) ||
         order.customerName.toLowerCase().includes(q) ||
         order.customerPhone.toLowerCase().includes(q) ||
-        order.productName.toLowerCase().includes(q)
+        order.productName.toLowerCase().includes(q) ||
+        (order.trackingCode && order.trackingCode.toLowerCase().includes(q))
       );
     });
   }, [orders, statusFilter, query]);
@@ -136,9 +208,9 @@ export default function OrdersPage() {
         crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Orders" }]}
         actions={
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={loadOrders} disabled={loading}>
-              <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} strokeWidth={1.75} />
-              Refresh
+            <Button variant="secondary" size="sm" onClick={handleSyncAll} disabled={syncingAll || counts.shipped === 0}>
+              <RefreshCw className={`size-3.5 text-brand ${syncingAll ? "animate-spin" : ""}`} strokeWidth={1.75} />
+              {syncingAll ? "Syncing..." : "Sync Courier"}
             </Button>
             <Button
               variant="secondary"
@@ -156,7 +228,7 @@ export default function OrdersPage() {
       <PageContainer>
         <PageHeader
           title="Orders"
-          description="Confirm incoming COD orders, follow up on incomplete leads, and dispatch via Steadfast."
+          description="Confirm incoming COD orders, dispatch to Steadfast, and track delivered or cancelled parcels."
         />
 
         {error ? (
@@ -193,11 +265,12 @@ export default function OrdersPage() {
               ariaLabel="Filter orders by status"
               options={[
                 { value: "all", label: "All", count: counts.all },
-                { value: "incomplete", label: "Incomplete", count: counts.incomplete },
                 { value: "pending", label: "Pending", count: counts.pending },
                 { value: "confirmed", label: "Confirmed", count: counts.confirmed },
                 { value: "shipped", label: "Shipped", count: counts.shipped },
+                { value: "delivered", label: "Delivered", count: counts.delivered },
                 { value: "cancelled", label: "Cancelled", count: counts.cancelled },
+                { value: "returned", label: "Returned", count: counts.returned },
               ]}
             />
           </div>
@@ -208,20 +281,10 @@ export default function OrdersPage() {
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search ID, name, phone..."
+                placeholder="Search ID, phone, tracking..."
                 className="h-9 pl-8 text-[13px]"
               />
             </div>
-            <Button
-              variant="secondary"
-              size="md"
-              className="hidden sm:inline-flex"
-              disabled={filtered.length === 0}
-              onClick={() => exportOrdersToCsv(filtered)}
-            >
-              <Download className="size-3.5 text-stone-text" strokeWidth={1.75} />
-              Export CSV
-            </Button>
           </div>
         </div>
 
@@ -236,7 +299,7 @@ export default function OrdersPage() {
                   <th className="px-4 py-3">Product</th>
                   <th className="px-4 py-3">Total</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Courier</th>
+                  <th className="px-4 py-3">Courier Tracking</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -259,74 +322,111 @@ export default function OrdersPage() {
                     </td>
                   </tr>
                 ) : (
-                  filtered.map((order) => (
-                    <tr key={order.id} className="transition-colors hover:bg-[#FCFCFB]">
-                      <td className="px-4 py-3.5 align-top">
-                        <p className="font-medium text-ink tabular-nums">{order.id}</p>
-                        <p className="mt-0.5 text-[11px] text-muted tabular-nums">{formatDateTime(order.createdAt)}</p>
-                      </td>
-                      <td className="px-4 py-3.5 align-top">
-                        <p className="font-medium text-ink">{order.customerName}</p>
-                        <p className="mt-0.5 text-xs text-stone-text tabular-nums">{order.customerPhone}</p>
-                        {order.customerAddress ? (
-                          <p className="mt-0.5 max-w-[220px] truncate text-[11px] text-muted">{order.customerAddress}</p>
-                        ) : (
-                          <p className="mt-0.5 text-[11px] italic text-muted">Address not entered</p>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 align-top">
-                        <p className="max-w-[180px] truncate font-bangla text-ink">{order.productName}</p>
-                        <p className="mt-0.5 text-[11px] text-muted tabular-nums">
-                          Qty {order.quantity} · {order.deliveryZone === "inside_dhaka" ? "Inside Dhaka" : "Outside Dhaka"}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3.5 align-top font-medium text-ink tabular-nums">
-                        {formatBDT(order.total)}
-                      </td>
-                      <td className="px-4 py-3.5 align-top">
-                        <OrderStatusBadge status={order.status} />
-                      </td>
-                      <td className="px-4 py-3.5 align-top">
-                        {order.trackingCode ? (
-                          <span className="inline-flex items-center gap-1.5 rounded border border-line bg-recessed px-2 py-1 text-[11px] font-medium text-ink tabular-nums">
-                            <Truck className="size-3 text-brand" strokeWidth={1.75} />
-                            {order.trackingCode}
-                          </span>
-                        ) : order.status === "confirmed" || order.status === "pending" ? (
-                          <Button variant="secondary" size="sm" onClick={() => handleSendToSteadfast(order)}>
-                            <Truck className="size-3.5 text-brand" strokeWidth={1.75} />
-                            Send to Steadfast
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-muted">—</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 text-right align-top">
-                        <DropdownMenu
-                          label={`Actions for ${order.id}`}
-                          items={[
-                            {
-                              label: "Mark Confirmed",
-                              icon: <CheckCircle2 className="size-3.5 text-brand" strokeWidth={1.75} />,
-                              onSelect: () => handleStatusUpdate(order.id, "confirmed"),
-                            },
-                            {
-                              label: "Cancel Order",
-                              icon: <XCircle className="size-3.5 text-stone-text" strokeWidth={1.75} />,
-                              onSelect: () => handleStatusUpdate(order.id, "cancelled"),
-                            },
-                            {
-                              label: "Block Number",
-                              icon: <Ban className="size-3.5" strokeWidth={1.75} />,
-                              danger: true,
-                              separatorBefore: true,
-                              onSelect: () => handleBlockNumber(order),
-                            },
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                  ))
+                  filtered.map((order) => {
+                    const busy = busyOrderId === order.id;
+                    return (
+                      <tr key={order.id} className="transition-colors hover:bg-[#FCFCFB]">
+                        <td className="px-4 py-3.5 align-top">
+                          <p className="font-medium text-ink tabular-nums">{order.id}</p>
+                          <p className="mt-0.5 text-[11px] text-muted tabular-nums">{formatDateTime(order.createdAt)}</p>
+                        </td>
+                        <td className="px-4 py-3.5 align-top">
+                          <p className="font-medium text-ink">{order.customerName}</p>
+                          <p className="mt-0.5 text-xs text-stone-text tabular-nums">{order.customerPhone}</p>
+                          {order.customerAddress ? (
+                            <p className="mt-0.5 max-w-[220px] truncate text-[11px] text-muted">{order.customerAddress}</p>
+                          ) : null}
+                        </td>
+                        <td className="px-4 py-3.5 align-top">
+                          <p className="max-w-[180px] truncate font-bangla text-ink">{order.productName}</p>
+                          <p className="mt-0.5 text-[11px] text-muted tabular-nums">
+                            Qty {order.quantity} · {order.deliveryZone === "inside_dhaka" ? "Inside Dhaka" : "Outside Dhaka"}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3.5 align-top font-medium text-ink tabular-nums">
+                          {formatBDT(order.total)}
+                        </td>
+                        <td className="px-4 py-3.5 align-top">
+                          <OrderStatusBadge status={order.status} />
+                          {order.courierStatus ? (
+                            <p className="mt-1 text-[11px] text-muted capitalize">
+                              Courier: {order.courierStatus.replace(/_/g, " ")}
+                            </p>
+                          ) : null}
+                        </td>
+                        <td className="px-4 py-3.5 align-top">
+                          {order.trackingCode ? (
+                            <div className="flex items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1.5 rounded border border-line bg-recessed px-2 py-1 text-[11px] font-medium text-ink tabular-nums">
+                                <Truck className="size-3 text-brand" strokeWidth={1.75} />
+                                {order.trackingCode}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleSyncSingle(order)}
+                                title="Sync latest status from Steadfast"
+                                aria-label={`Sync courier status for ${order.id}`}
+                                className="inline-flex size-7 items-center justify-center rounded-md border border-line bg-surface text-stone-text transition-colors hover:border-zinc-300 hover:text-ink disabled:opacity-50"
+                              >
+                                <RefreshCw className={`size-3.5 ${busy ? "animate-spin" : ""}`} strokeWidth={1.75} />
+                              </button>
+                            </div>
+                          ) : order.status === "confirmed" || order.status === "pending" ? (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled={busy}
+                              onClick={() => handleSendToSteadfast(order)}
+                            >
+                              {busy ? (
+                                <Loader2 className="size-3.5 animate-spin" strokeWidth={1.75} />
+                              ) : (
+                                <Truck className="size-3.5 text-brand" strokeWidth={1.75} />
+                              )}
+                              Send to Steadfast
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-muted">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 text-right align-top">
+                          <DropdownMenu
+                            label={`Actions for ${order.id}`}
+                            items={[
+                              {
+                                label: "Mark Confirmed",
+                                icon: <CheckCircle2 className="size-3.5 text-brand" strokeWidth={1.75} />,
+                                onSelect: () => handleStatusUpdate(order.id, "confirmed"),
+                              },
+                              {
+                                label: "Mark Delivered",
+                                icon: <PackageCheck className="size-3.5 text-emerald-700" strokeWidth={1.75} />,
+                                onSelect: () => handleStatusUpdate(order.id, "delivered"),
+                              },
+                              {
+                                label: "Mark Returned",
+                                icon: <RotateCcw className="size-3.5 text-amber-600" strokeWidth={1.75} />,
+                                onSelect: () => handleStatusUpdate(order.id, "returned"),
+                              },
+                              {
+                                label: "Cancel Order",
+                                icon: <XCircle className="size-3.5 text-stone-text" strokeWidth={1.75} />,
+                                onSelect: () => handleStatusUpdate(order.id, "cancelled"),
+                              },
+                              {
+                                label: "Block Number",
+                                icon: <Ban className="size-3.5" strokeWidth={1.75} />,
+                                danger: true,
+                                separatorBefore: true,
+                                onSelect: () => handleBlockNumber(order),
+                              },
+                            ]}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

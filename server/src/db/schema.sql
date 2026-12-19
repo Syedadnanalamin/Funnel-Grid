@@ -77,10 +77,12 @@ CREATE TABLE IF NOT EXISTS orders (
     delivery_fee      NUMERIC(10, 2) NOT NULL,
     total_amount      NUMERIC(10, 2) NOT NULL,
     status            VARCHAR(20) NOT NULL DEFAULT 'pending'
-                      CHECK (status IN ('incomplete', 'pending', 'confirmed', 'shipped', 'cancelled')),
+                      CHECK (status IN ('incomplete', 'pending', 'confirmed', 'shipped', 'delivered', 'cancelled', 'returned')),
     courier_provider  VARCHAR(30),                              -- 'steadfast'
     consignment_id    VARCHAR(60),
     tracking_code     VARCHAR(60),
+    courier_status    VARCHAR(60),
+    courier_synced_at TIMESTAMPTZ,
     ip_address        VARCHAR(64),
     user_agent        TEXT,
     created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -133,6 +135,22 @@ CREATE TABLE IF NOT EXISTS client_integrations (
     meta_test_code     VARCHAR(64) NOT NULL DEFAULT '',
     meta_events        JSONB NOT NULL DEFAULT '{"pageView":true,"viewContent":true,"initiateCheckout":true,"purchase":true}'::jsonb,
     meta_deduplication BOOLEAN NOT NULL DEFAULT TRUE,
+    steadfast_api_key    TEXT NOT NULL DEFAULT '',
+    steadfast_secret_key TEXT NOT NULL DEFAULT '',
+    steadfast_base_url   VARCHAR(255) NOT NULL DEFAULT 'https://portal.packzy.com/api/v1',
+    courier_auto_send    BOOLEAN NOT NULL DEFAULT FALSE,
     created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Safe ALTER migrations for existing databases
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS courier_status VARCHAR(60);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS courier_synced_at TIMESTAMPTZ;
+ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_status_check;
+ALTER TABLE orders ADD CONSTRAINT orders_status_check
+  CHECK (status IN ('incomplete', 'pending', 'confirmed', 'shipped', 'delivered', 'cancelled', 'returned'));
+
+ALTER TABLE client_integrations ADD COLUMN IF NOT EXISTS steadfast_api_key TEXT NOT NULL DEFAULT '';
+ALTER TABLE client_integrations ADD COLUMN IF NOT EXISTS steadfast_secret_key TEXT NOT NULL DEFAULT '';
+ALTER TABLE client_integrations ADD COLUMN IF NOT EXISTS steadfast_base_url VARCHAR(255) NOT NULL DEFAULT 'https://portal.packzy.com/api/v1';
+ALTER TABLE client_integrations ADD COLUMN IF NOT EXISTS courier_auto_send BOOLEAN NOT NULL DEFAULT FALSE;

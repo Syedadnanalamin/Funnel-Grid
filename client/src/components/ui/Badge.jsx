@@ -19,7 +19,9 @@ const orderStatusMap = {
     pending: { tone: "amber", label: "Pending" },
     confirmed: { tone: "emerald", label: "Confirmed" },
     shipped: { tone: "sky", label: "Shipped" },
+    delivered: { tone: "emerald", label: "Delivered" },
     cancelled: { tone: "rose", label: "Cancelled" },
+    returned: { tone: "rose", label: "Returned" },
 };
 export function OrderStatusBadge({ status }) {
     const { tone, label } = orderStatusMap[status];

@@ -11,6 +11,8 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Switch } from "@/components/ui/Switch";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { getMetaTracking, saveMetaTracking, sendMetaTestEvent } from "@/lib/actions/integrations.actions";
+import { getSteadfastConfig, saveSteadfastConfig } from "@/lib/actions/courier.actions";
+import { API_URL } from "@/lib/config";
 import { ApiError } from "@/lib/core/apiClient";
 import { cn } from "@/lib/utils";
 const COURIERS = [
@@ -125,6 +127,30 @@ export default function IntegrationsPage() {
         steadfast: { baseUrl: "https://portal.packzy.com/api/v1" },
     });
     const [autoSendConfirmed, setAutoSendConfirmed] = useState(false);
+    const [steadfastConnected, setSteadfastConnected] = useState(false);
+    const [savingCourier, setSavingCourier] = useState(false);
+
+    useEffect(() => {
+        let mounted = true;
+        getSteadfastConfig()
+            .then((cfg) => {
+                if (!mounted) return;
+                setCourierValues((prev) => ({
+                    ...prev,
+                    steadfast: {
+                        apiKey: cfg.apiKey || "",
+                        secretKey: cfg.secretKey || "",
+                        baseUrl: cfg.baseUrl || "https://portal.packzy.com/api/v1",
+                    },
+                }));
+                setAutoSendConfirmed(Boolean(cfg.autoSendConfirmed));
+                setSteadfastConnected(Boolean(cfg.connected));
+            })
+            .catch(() => {});
+        return () => {
+            mounted = false;
+        };
+    }, []);
     // Custom Domain UI state
     const [customDomain, setCustomDomain] = useState("shop.madhubari.com");
     const [domainSaved, setDomainSaved] = useState(false);
@@ -177,10 +203,33 @@ export default function IntegrationsPage() {
             setTestingMeta(false);
         }
     }
-    function handleSaveCourier(event) {
+    async function handleSaveCourier(event) {
         event.preventDefault();
-        // TODO: PATCH /api/v1/client/integrations/courier/:provider
-        showStubNotice(`${activeCourier.name} credentials are UI-only for now — API integration will be added later.`);
+        if (activeCourier.id !== "steadfast") {
+            showStubNotice(`${activeCourier.name} credentials are UI-only for now — Steadfast is live and ready.`);
+            return;
+        }
+        setError(null);
+        setNotice(null);
+        setSavingCourier(true);
+        try {
+            const saved = await saveSteadfastConfig({
+                credentials: courierValues.steadfast,
+                autoSendConfirmed,
+            });
+            setSteadfastConnected(Boolean(saved.connected));
+            setNotice(
+                saved.connected
+                    ? "Steadfast API credentials saved! You can now dispatch and sync parcels from Dashboard → Orders."
+                    : "Steadfast settings saved (enter both API Key & Secret Key to activate).",
+            );
+        }
+        catch (err) {
+            setError(err instanceof ApiError ? err.message : "Failed to save Steadfast settings.");
+        }
+        finally {
+            setSavingCourier(false);
+        }
     }
     function handleSaveDomain(event) {
         event.preventDefault();
@@ -385,7 +434,7 @@ export default function IntegrationsPage() {
             {/* Active courier config card */}
             <form onSubmit={handleSaveCourier}>
               <Card>
-                <CardHeader title={activeCourier.name} description={activeCourier.tagline} action={<Badge tone="stone">Not Connected</Badge>}/>
+                <CardHeader title={activeCourier.name} description={activeCourier.tagline} action={activeCourier.id === "steadfast" && steadfastConnected ? <Badge tone="emerald">Connected</Badge> : <Badge tone="stone">Not Connected</Badge>}/>
                 <div className="space-y-5 p-5 sm:p-6">
                   <div className="grid gap-4 sm:grid-cols-2">
                     {activeCourier.fields.map((field) => (<Field key={field.key} label={field.label} htmlFor={`${activeCourier.id}-${field.key}`} className={activeCourier.fields.length === 3 && field.key === "baseUrl" ? "sm:col-span-2" : undefined}>
@@ -403,16 +452,31 @@ export default function IntegrationsPage() {
                     <Switch checked={autoSendConfirmed} onChange={setAutoSendConfirmed} label="Auto-book parcel on confirm"/>
                   </div>
 
+                  {activeCourier.id === "steadfast" ? (
+                    <div className="rounded-md border border-line bg-[#FAF9F7] p-3.5">
+                      <p className="text-xs font-semibold text-ink">Steadfast Delivery Status Webhook URL</p>
+                      <p className="mt-0.5 text-xs text-stone-text">
+                        Paste this URL in your Steadfast portal to automatically mark orders as Delivered, Cancelled, or Returned in real time.
+                      </p>
+                      <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-line bg-surface py-1 pr-1 pl-2.5">
+                        <span className="truncate font-mono text-xs text-ink">
+                          {`${API_URL}/api/v1/public/webhooks/steadfast`}
+                        </span>
+                        <CopyButton value={`${API_URL}/api/v1/public/webhooks/steadfast`} label="Copy Steadfast Webhook URL" />
+                      </div>
+                    </div>
+                  ) : null}
+
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
                     <p className="text-xs text-muted">
-                      Credentials will be encrypted per workspace once backend is wired.
+                      {activeCourier.id === "steadfast"
+                        ? "Saved per workspace on your Express server."
+                        : "Credentials will be connected when this courier is enabled."}
                     </p>
                     <div className="flex items-center gap-2">
-                      <Button variant="secondary" onClick={() => showStubNotice(`Connection test for ${activeCourier.name} is a UI placeholder.`)}>
-                        Test Connection
-                      </Button>
-                      <Button type="submit" variant="brand">
-                        Save {activeCourier.name.split(" ")[0]}
+                      <Button type="submit" variant="brand" disabled={savingCourier}>
+                        {savingCourier ? <Loader2 className="size-4 animate-spin"/> : null}
+                        {savingCourier ? "Saving..." : `Save ${activeCourier.name.split(" ")[0]}`}
                       </Button>
                     </div>
                   </div>

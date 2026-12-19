@@ -52,6 +52,25 @@ export async function listClientOrders(req: Request, res: Response, next: NextFu
   }
 }
 
+export async function listIncompleteOrders(req: Request, res: Response, next: NextFunction) {
+  try {
+    const search = typeof req.query.search === "string" ? req.query.search : undefined;
+    const data = await ordersService.listIncompleteOrders(req.authUser!.id, search);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function deleteIncompleteOrder(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await ordersService.deleteIncompleteOrder(req.authUser!.id, String(req.params.orderId));
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function getClientDashboardStats(req: Request, res: Response, next: NextFunction) {
   try {
     const data = await ordersService.getClientDashboardStats(req.authUser!.id);

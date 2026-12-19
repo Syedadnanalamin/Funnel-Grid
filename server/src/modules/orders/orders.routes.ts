@@ -25,6 +25,8 @@ router.post(
 
 // Client (authenticated)
 router.get("/client/orders", requireAuth, ordersController.listClientOrders);
+router.get("/client/incomplete-orders", requireAuth, ordersController.listIncompleteOrders);
+router.delete("/client/incomplete-orders/:orderId", requireAuth, ordersController.deleteIncompleteOrder);
 router.get("/client/orders/stats", requireAuth, ordersController.getClientDashboardStats);
 router.patch(
   "/client/orders/:orderId/status",
