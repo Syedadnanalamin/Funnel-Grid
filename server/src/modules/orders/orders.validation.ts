@@ -17,6 +17,11 @@ export const createPublicOrderSchema = z.object({
   customerAddress: z.string().trim().min(5, "Full delivery address is required").max(500),
   deliveryZone: z.enum(["inside_dhaka", "outside_dhaka"]).default("inside_dhaka"),
   quantity: z.coerce.number().int().min(1).max(20).default(1),
+  // Optional Meta Pixel + CAPI deduplication fields
+  eventId: z.string().trim().max(120).optional(),
+  fbp: z.string().trim().max(255).optional(),
+  fbc: z.string().trim().max(255).optional(),
+  sourceUrl: z.string().trim().max(1000).optional(),
 });
 
 export type CreatePublicOrderInput = z.infer<typeof createPublicOrderSchema>;

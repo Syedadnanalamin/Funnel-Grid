@@ -9,6 +9,7 @@ import { ReviewSlider } from "./ReviewSlider";
 import { OfferBoxSection } from "./OfferBoxSection";
 import { CodOrderForm } from "./CodOrderForm";
 import { StickyCtaBar } from "./StickyCtaBar";
+import { MetaPixelTracker } from "./MetaPixelTracker";
 const DEFAULT_SECTION_ORDER = [
     "hero",
     "pain_points",
@@ -56,6 +57,7 @@ export function LandingPageShell({ page, preview = false, tracking, className })
         }
     }
     return (<div data-page-id={page.id} data-page-slug={page.slug} lang={page.language} style={{ "--page-accent": accentColor }} className={cn("@container relative bg-surface text-ink", fontClass, className)}>
+      {!preview && page.tracking?.pixelId ? <MetaPixelTracker page={page}/> : null}
       {tracking}
       {order.map(renderSection)}
       <footer className={cn("border-t border-line px-5 pt-6 text-center text-xs text-muted", preview ? "pb-6" : "pb-24 sm:pb-8")}>

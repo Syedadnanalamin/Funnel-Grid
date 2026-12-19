@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, CheckCircle2, Loader2, Minus, Plus } from "lucide-react";
 import { captureIncompleteOrder, createCodOrder } from "@/lib/actions/orders.actions";
+import { trackPublicMetaEvent } from "@/lib/actions/integrations.actions";
+import { generateEventId, getFbCookies, trackBrowserEvent } from "@/lib/metaPixel";
 import { ApiError } from "@/lib/core/apiClient";
 import { cn, formatBDT, isValidBdPhone } from "@/lib/utils";
 import { LANDING_COPY } from "./copy";
@@ -24,6 +26,39 @@ export function CodOrderForm({ page, preview = false }) {
   const [submitting, setSubmitting] = useState(false);
   const [orderId, setOrderId] = useState(null);
   const lastCapturedPhone = useRef("");
+  const firedCheckoutRef = useRef(false);
+
+  function fireInitiateCheckoutOnce() {
+    if (preview || firedCheckoutRef.current) return;
+    const tracking = page?.tracking;
+    if (!tracking?.pixelId || tracking.events?.initiateCheckout === false) return;
+    firedCheckoutRef.current = true;
+
+    const eventId = tracking.deduplication !== false ? generateEventId("ic") : undefined;
+    const { fbp, fbc } = getFbCookies();
+    trackBrowserEvent(
+      "InitiateCheckout",
+      {
+        currency: "BDT",
+        value: page.offerPrice * quantity,
+        content_ids: [page.slug],
+        content_name: page.productName,
+        content_type: "product",
+        num_items: quantity,
+      },
+      eventId,
+    );
+    trackPublicMetaEvent({
+      pageSlug: page.slug,
+      eventName: "InitiateCheckout",
+      eventId,
+      sourceUrl: window.location.href,
+      fbp,
+      fbc,
+      value: page.offerPrice * quantity,
+      contentName: page.productName,
+    }).catch(() => {});
+  }
 
   const deliveryFee = zone === "inside_dhaka" ? page.deliveryInsideDhaka : page.deliveryOutsideDhaka;
   const subtotal = page.offerPrice * quantity;
@@ -67,6 +102,12 @@ export function CodOrderForm({ page, preview = false }) {
 
     setSubmitting(true);
     try {
+      const tracking = page?.tracking;
+      const shouldTrackPurchase = Boolean(tracking?.pixelId && tracking.events?.purchase !== false);
+      const purchaseEventId =
+        shouldTrackPurchase && tracking?.deduplication !== false ? generateEventId("pur") : undefined;
+      const { fbp, fbc } = getFbCookies();
+
       const result = await createCodOrder({
         pageSlug: page.slug,
         customerName: name.trim(),
@@ -74,6 +115,10 @@ export function CodOrderForm({ page, preview = false }) {
         customerAddress: address.trim(),
         deliveryZone: zone,
         quantity,
+        eventId: purchaseEventId,
+        fbp,
+        fbc,
+        sourceUrl: typeof window !== "undefined" ? window.location.href : undefined,
       });
 
       const params = new URLSearchParams({
@@ -84,6 +129,10 @@ export function CodOrderForm({ page, preview = false }) {
         product: page.productName,
         lang: page.language,
       });
+      if (shouldTrackPurchase && tracking?.pixelId) {
+        params.set("pixel", tracking.pixelId);
+        if (purchaseEventId) params.set("eid", purchaseEventId);
+      }
       router.push(`/p/${page.slug}/thank-you?${params.toString()}`);
     } catch (error) {
       setSubmitError(error instanceof ApiError ? error.message : "Could not place order. Please try again.");
@@ -124,7 +173,12 @@ export function CodOrderForm({ page, preview = false }) {
   return (
     <section id="order-form" className="scroll-mt-4 border-t border-line bg-[#FBFAF8] px-5 py-8 @2xl:px-10 @2xl:py-12">
       <h2 className="text-xl leading-snug font-bold text-ink @2xl:text-2xl">{page.content.formTitle}</h2>
-      <form onSubmit={handleSubmit} className="mt-6 grid gap-6 @2xl:grid-cols-2 @2xl:items-start @2xl:gap-8" noValidate>
+      <form
+        onSubmit={handleSubmit}
+        onFocus={fireInitiateCheckoutOnce}
+        className="mt-6 grid gap-6 @2xl:grid-cols-2 @2xl:items-start @2xl:gap-8"
+        noValidate
+      >
         {/* Left column: customer inputs */}
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">

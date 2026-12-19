@@ -1,6 +1,7 @@
 import { pool } from "../../config/db";
 import { AppError } from "../../utils/AppError";
 import { ensureSubscription } from "../subscriptions/subscriptions.service";
+import { trackPurchaseCapi } from "../integrations/integrations.service";
 import {
   normalizeBdPhone,
   type BlockEntityInput,
@@ -259,6 +260,27 @@ export async function createPublicOrder(
     `UPDATE landing_pages SET stock = GREATEST(0, stock - $1), updated_at = NOW() WHERE id = $2`,
     [input.quantity, page.id],
   );
+
+  // Fire server-side Meta CAPI Purchase event (non-blocking)
+  void trackPurchaseCapi(
+    page.user_id,
+    {
+      eventId: input.eventId,
+      sourceUrl: input.sourceUrl,
+      fbp: input.fbp,
+      fbc: input.fbc,
+      orderId: orderCode,
+      pageSlug: page.slug,
+      productName: page.product_name,
+      total,
+      quantity: input.quantity,
+      customerName: input.customerName,
+      customerPhone: input.customerPhone,
+    },
+    meta,
+  ).catch((err) => {
+    console.warn("Meta CAPI Purchase warning:", err instanceof Error ? err.message : err);
+  });
 
   return { orderId: orderCode, total };
 }

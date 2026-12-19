@@ -295,10 +295,18 @@ export async function updatePageSettings(
 }
 
 export async function getPublicPageBySlug(slug: string) {
-  const res = await pool.query<DbLandingPageRow>(
-    `SELECT lp.*, u.name AS owner_name
+  const res = await pool.query<
+    DbLandingPageRow & {
+      meta_pixel_id?: string | null;
+      meta_events?: { pageView: boolean; viewContent: boolean; initiateCheckout: boolean; purchase: boolean } | null;
+      meta_deduplication?: boolean | null;
+    }
+  >(
+    `SELECT lp.*, u.name AS owner_name,
+            ci.meta_pixel_id, ci.meta_events, ci.meta_deduplication
      FROM landing_pages lp
      LEFT JOIN "user" u ON u.id = lp.user_id
+     LEFT JOIN client_integrations ci ON ci.user_id = lp.user_id
      WHERE lp.slug = $1 AND lp.status = 'active'
      LIMIT 1`,
     [slug],
@@ -308,5 +316,20 @@ export async function getPublicPageBySlug(slug: string) {
     throw new AppError(404, "Landing page not found");
   }
 
-  return mapRow(res.rows[0]);
+  const row = res.rows[0];
+  return {
+    ...mapRow(row),
+    tracking: row.meta_pixel_id
+      ? {
+          pixelId: row.meta_pixel_id,
+          events: row.meta_events ?? {
+            pageView: true,
+            viewContent: true,
+            initiateCheckout: true,
+            purchase: true,
+          },
+          deduplication: row.meta_deduplication ?? true,
+        }
+      : null,
+  };
 }

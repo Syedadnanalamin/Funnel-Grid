@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, PhoneCall, ShieldCheck, Truck } from "lucide-react";
 import { CopyButton } from "@/components/ui/CopyButton";
+import { ThankYouPixel } from "@/components/landing/ThankYouPixel";
 import { APP_NAME } from "@/lib/config";
 import { formatBDT } from "@/lib/utils";
 
@@ -57,10 +58,21 @@ async function ThankYouContent({ params, searchParams }) {
   const customer = typeof sp?.name === "string" ? sp.name : "";
   const qty = Number(sp?.qty) || 1;
   const total = Number(sp?.total) || 0;
+  const pixelId = typeof sp?.pixel === "string" ? sp.pixel : "";
+  const eventId = typeof sp?.eid === "string" ? sp.eid : "";
 
   return (
     <div lang={lang} className="min-h-screen bg-[#ECECE8] px-4 py-8 font-bangla text-ink sm:py-14">
-      {/* TODO (Meta Pixel): fire Purchase event once on mount using eventID = orderId */}
+      {pixelId ? (
+        <ThankYouPixel
+          pixelId={pixelId}
+          eventId={eventId}
+          slug={slug}
+          productName={product}
+          total={total}
+          quantity={qty}
+        />
+      ) : null}
       <div className="mx-auto max-w-xl overflow-hidden rounded-xl border border-line bg-surface shadow-card">
         {/* Top confirmation header */}
         <div className="border-b border-line bg-[#FAF9F7] px-6 py-8 text-center sm:px-8">

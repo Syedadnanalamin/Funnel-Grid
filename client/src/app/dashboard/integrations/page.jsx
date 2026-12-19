@@ -1,6 +1,6 @@
 "use client";
-import { useState } from "react";
-import { Activity, Check, Eye, EyeOff, Globe, Info, RefreshCw, ShieldCheck, Truck, } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Activity, AlertCircle, Check, Eye, EyeOff, Globe, Info, Loader2, RefreshCw, ShieldCheck, Truck } from "lucide-react";
 import { TopBar, PageContainer } from "@/components/dashboard/TopBar";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -10,6 +10,8 @@ import { Field, Input, PrefixInput } from "@/components/ui/Input";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Switch } from "@/components/ui/Switch";
 import { CopyButton } from "@/components/ui/CopyButton";
+import { getMetaTracking, saveMetaTracking, sendMetaTestEvent } from "@/lib/actions/integrations.actions";
+import { ApiError } from "@/lib/core/apiClient";
 import { cn } from "@/lib/utils";
 const COURIERS = [
     {
@@ -83,7 +85,8 @@ const COURIERS = [
 export default function IntegrationsPage() {
     const [tab, setTab] = useState("tracking");
     const [notice, setNotice] = useState(null);
-    // Facebook Server-Side Tracking (Meta Pixel + CAPI) UI state
+    const [error, setError] = useState(null);
+    // Facebook Server-Side Tracking (Meta Pixel + CAPI) live state
     const [pixelId, setPixelId] = useState("");
     const [capiToken, setCapiToken] = useState("");
     const [showCapiToken, setShowCapiToken] = useState(false);
@@ -95,6 +98,27 @@ export default function IntegrationsPage() {
         purchase: true,
     });
     const [deduplication, setDeduplication] = useState(true);
+    const [metaConnected, setMetaConnected] = useState(false);
+    const [savingMeta, setSavingMeta] = useState(false);
+    const [testingMeta, setTestingMeta] = useState(false);
+
+    useEffect(() => {
+        let mounted = true;
+        getMetaTracking()
+            .then((data) => {
+                if (!mounted) return;
+                setPixelId(data.pixelId || "");
+                setCapiToken(data.capiAccessToken || "");
+                setTestEventCode(data.testEventCode || "");
+                if (data.events) setEvents(data.events);
+                setDeduplication(data.deduplication !== false);
+                setMetaConnected(Boolean(data.connected));
+            })
+            .catch(() => {});
+        return () => {
+            mounted = false;
+        };
+    }, []);
     // Courier UI state
     const [activeCourierId, setActiveCourierId] = useState("steadfast");
     const [courierValues, setCourierValues] = useState({
@@ -106,12 +130,52 @@ export default function IntegrationsPage() {
     const [domainSaved, setDomainSaved] = useState(false);
     const activeCourier = COURIERS.find((c) => c.id === activeCourierId) ?? COURIERS[0];
     function showStubNotice(message) {
+        setError(null);
         setNotice(message);
     }
-    function handleSaveFacebook(event) {
+    async function handleSaveFacebook(event) {
         event.preventDefault();
-        // TODO: PATCH /api/v1/client/integrations/meta-capi
-        showStubNotice("Facebook Pixel & Conversions API settings are UI-only for now — backend endpoint not connected yet.");
+        setError(null);
+        setNotice(null);
+        setSavingMeta(true);
+        try {
+            const saved = await saveMetaTracking({
+                pixelId: pixelId.trim(),
+                capiAccessToken: capiToken.trim(),
+                testEventCode: testEventCode.trim(),
+                events,
+                deduplication,
+            });
+            setMetaConnected(Boolean(saved.connected));
+            setNotice(
+                saved.connected
+                    ? "Facebook Pixel & Conversions API settings saved and active on your landing pages."
+                    : "Facebook tracking settings saved (Pixel ID is empty — tracking paused).",
+            );
+        }
+        catch (err) {
+            setError(err instanceof ApiError ? err.message : "Failed to save Facebook tracking settings.");
+        }
+        finally {
+            setSavingMeta(false);
+        }
+    }
+    async function handleSendTestEvent() {
+        setError(null);
+        setNotice(null);
+        setTestingMeta(true);
+        try {
+            const result = await sendMetaTestEvent();
+            setNotice(
+                `Meta CAPI test PageView sent (${result.eventsReceived} event received · id ${result.eventId})${result.usedTestCode ? " — check Meta Events Manager → Test Events." : "."}`,
+            );
+        }
+        catch (err) {
+            setError(err instanceof ApiError ? err.message : "Failed to send Meta test event.");
+        }
+        finally {
+            setTestingMeta(false);
+        }
     }
     function handleSaveCourier(event) {
         event.preventDefault();
@@ -137,16 +201,24 @@ export default function IntegrationsPage() {
       <TopBar crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Integrations" }]}/>
 
       <PageContainer>
-        <PageHeader title="Integrations" description="Connect Facebook Server-Side Tracking, Bangladesh courier APIs, and your custom domain." actions={<Badge tone="stone" dot={false}>
-              UI Preview · Backend Pending
-            </Badge>}/>
+        <PageHeader title="Integrations" description="Connect Facebook Server-Side Tracking, Bangladesh courier APIs, and your custom domain." actions={metaConnected ? <Badge tone="emerald">Meta Pixel Active</Badge> : null}/>
 
-        {notice ? (<div role="status" className="mt-5 flex items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900">
+        {error ? (<div role="alert" className="mt-5 flex items-center justify-between gap-3 rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-[13px] text-rose-700">
             <span className="inline-flex items-center gap-2">
-              <Info className="size-4 shrink-0 text-amber-700" strokeWidth={1.75}/>
+              <AlertCircle className="size-4 shrink-0" strokeWidth={1.75}/>
+              {error}
+            </span>
+            <button type="button" onClick={() => setError(null)} className="shrink-0 text-xs font-medium hover:underline">
+              Dismiss
+            </button>
+          </div>) : null}
+
+        {notice ? (<div role="status" className="mt-5 flex items-center justify-between gap-3 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-[13px] text-emerald-900">
+            <span className="inline-flex items-center gap-2">
+              <Info className="size-4 shrink-0 text-emerald-700" strokeWidth={1.75}/>
               {notice}
             </span>
-            <button type="button" onClick={() => setNotice(null)} className="shrink-0 text-xs font-medium text-amber-900 underline-offset-4 hover:underline">
+            <button type="button" onClick={() => setNotice(null)} className="shrink-0 text-xs font-medium text-emerald-900 underline-offset-4 hover:underline">
               Dismiss
             </button>
           </div>) : null}
@@ -199,7 +271,7 @@ export default function IntegrationsPage() {
               </div>
 
               <Card>
-                <CardHeader title="Facebook Server-Side Configuration" description="Applied across your active COD landing pages" action={<Badge tone="stone">Not Connected</Badge>}/>
+                <CardHeader title="Facebook Server-Side Configuration" description="Applied across your active COD landing pages" action={metaConnected ? <Badge tone="emerald">Connected</Badge> : <Badge tone="stone">Not Connected</Badge>}/>
                 <div className="space-y-5 p-5 sm:p-6">
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Field label="Meta Pixel / Dataset ID" htmlFor="fb-pixel-id" hint="15–16 digit Dataset ID from Meta Events Manager.">
@@ -269,11 +341,13 @@ export default function IntegrationsPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
-                    <Button variant="secondary" onClick={() => showStubNotice("Test event dispatch is a UI stub — connect Meta CAPI backend first.")}>
-                      Send Test Event
+                    <Button variant="secondary" disabled={testingMeta || savingMeta} onClick={handleSendTestEvent}>
+                      {testingMeta ? <Loader2 className="size-4 animate-spin"/> : null}
+                      {testingMeta ? "Sending..." : "Send Test Event"}
                     </Button>
-                    <Button type="submit" variant="brand">
-                      Save Tracking Settings
+                    <Button type="submit" variant="brand" disabled={savingMeta || testingMeta}>
+                      {savingMeta ? <Loader2 className="size-4 animate-spin"/> : null}
+                      {savingMeta ? "Saving..." : "Save Tracking Settings"}
                     </Button>
                   </div>
                 </div>

@@ -121,3 +121,18 @@ CREATE TABLE IF NOT EXISTS ai_generation_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_ai_logs_user ON ai_generation_logs(user_id);
+
+-- ---------------------------------------------------------------------------
+-- Client integrations: Meta Pixel + CAPI (and future courier/domain configs)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS client_integrations (
+    id                 SERIAL PRIMARY KEY,
+    user_id            TEXT NOT NULL UNIQUE REFERENCES "user"(id) ON DELETE CASCADE,
+    meta_pixel_id      VARCHAR(64) NOT NULL DEFAULT '',
+    meta_capi_token    TEXT NOT NULL DEFAULT '',
+    meta_test_code     VARCHAR(64) NOT NULL DEFAULT '',
+    meta_events        JSONB NOT NULL DEFAULT '{"pageView":true,"viewContent":true,"initiateCheckout":true,"purchase":true}'::jsonb,
+    meta_deduplication BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
