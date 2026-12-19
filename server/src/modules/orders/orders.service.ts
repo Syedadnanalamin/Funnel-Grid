@@ -40,6 +40,7 @@ interface DbActivePageRow {
   user_id: string;
   slug: string;
   product_name: string;
+  language: "bn" | "en";
   offer_price: string;
   delivery_inside_dhaka: string;
   delivery_outside_dhaka: string;
@@ -80,7 +81,7 @@ async function generateOrderCode(): Promise<string> {
 
 async function getActivePageForOrder(slug: string): Promise<DbActivePageRow> {
   const res = await pool.query<DbActivePageRow>(
-    `SELECT id, user_id, slug, product_name, offer_price, delivery_inside_dhaka, delivery_outside_dhaka
+    `SELECT id, user_id, slug, product_name, language, offer_price, delivery_inside_dhaka, delivery_outside_dhaka
      FROM landing_pages
      WHERE slug = $1 AND status = 'active'
      LIMIT 1`,
@@ -90,6 +91,23 @@ async function getActivePageForOrder(slug: string): Promise<DbActivePageRow> {
     throw new AppError(404, "This landing page is not currently accepting orders.");
   }
   return res.rows[0];
+}
+
+async function findActiveUndeliveredOrder(
+  userId: string,
+  phone: string,
+): Promise<{ order_code: string; status: string } | null> {
+  const res = await pool.query<{ order_code: string; status: string }>(
+    `SELECT order_code, status
+     FROM orders
+     WHERE user_id = $1
+       AND customer_phone = $2
+       AND status IN ('pending', 'confirmed', 'shipped')
+     ORDER BY created_at DESC
+     LIMIT 1`,
+    [userId, phone],
+  );
+  return res.rows[0] ?? null;
 }
 
 async function isBlocked(userId: string, phone: string, ip: string | null): Promise<boolean> {
@@ -109,6 +127,11 @@ export async function captureIncompleteOrder(
   const page = await getActivePageForOrder(input.pageSlug);
 
   if (await isBlocked(page.user_id, input.customerPhone, meta.ip)) {
+    return { captured: false };
+  }
+
+  // Don't create duplicate incomplete leads if this customer already has an undelivered order
+  if (await findActiveUndeliveredOrder(page.user_id, input.customerPhone)) {
     return { captured: false };
   }
 
@@ -188,6 +211,15 @@ export async function createPublicOrder(
 
   if (await isBlocked(page.user_id, input.customerPhone, meta.ip)) {
     throw new AppError(403, "Unable to place order with this number. Please contact the seller directly.");
+  }
+
+  const activeOrder = await findActiveUndeliveredOrder(page.user_id, input.customerPhone);
+  if (activeOrder) {
+    const message =
+      page.language === "bn"
+        ? `এই নম্বর থেকে আপনার একটি অর্ডার (${activeOrder.order_code}) ইতিমধ্যে প্রক্রিয়াধীন আছে। সেটি ডেলিভারি হওয়ার আগে নতুন অর্ডার করা যাবে না।`
+        : `You already have an active order (${activeOrder.order_code}) with this phone number. You can place a new order once it is delivered.`;
+    throw new AppError(409, message);
   }
 
   const unitPrice = Number(page.offer_price);
