@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/Badge";
 import { LandingPageShell } from "@/components/landing/LandingPageShell";
 import { SAMPLE_GENERATED_PAGE } from "@/lib/mockData";
 import { createLandingPage, generatePageWithAi } from "@/lib/actions/pages.actions";
+import { uploadImage } from "@/lib/actions/uploads.actions";
 import { getClientUsage } from "@/lib/actions/billing.actions";
 import { ApiError } from "@/lib/core/apiClient";
 import { ACCENT_PRESETS, ALL_SECTIONS, FONT_PRESETS, LAYOUT_TEMPLATES, SECTION_META, } from "@/lib/layoutTemplates";
@@ -146,8 +147,8 @@ export default function NewPageBuilderPage() {
         if (tpl)
             setSectionOrder([...tpl.sections]);
     }
-    /* ---------------------------- Image uploads ---------------------------- */
-    function toUploadedImage(file) {
+    /* ---------------------------- Image uploads (Cloudinary) --------------- */
+    function prepareLocalImage(file) {
         if (!file.type.startsWith("image/")) {
             setUploadError("Please select a valid image file (PNG, JPG, or WebP).");
             return null;
@@ -156,41 +157,52 @@ export default function NewPageBuilderPage() {
             setUploadError(`"${file.name}" exceeds the 5MB limit.`);
             return null;
         }
-        const url = URL.createObjectURL(file);
-        createdUrlsRef.current.push(url);
+        const localUrl = URL.createObjectURL(file);
+        createdUrlsRef.current.push(localUrl);
         return {
             id: `${file.name}-${file.size}-${createdUrlsRef.current.length}`,
             name: file.name,
             sizeKb: Math.max(1, Math.round(file.size / 1024)),
-            url,
+            url: localUrl,
+            uploading: true,
         };
     }
-    function handleHeroFile(file) {
+    async function handleHeroFile(file) {
         if (!file)
             return;
         setUploadError(null);
-        const uploaded = toUploadedImage(file);
-        if (!uploaded)
+        const pending = prepareLocalImage(file);
+        if (!pending)
             return;
-        if (heroImage)
+        if (heroImage?.url.startsWith("blob:"))
             URL.revokeObjectURL(heroImage.url);
-        setHeroImage(uploaded);
+        setHeroImage(pending);
+        try {
+            const uploaded = await uploadImage(file);
+            URL.revokeObjectURL(pending.url);
+            setHeroImage((current) => (current?.id === pending.id ? { ...pending, url: uploaded.url, uploading: false } : current));
+        }
+        catch (err) {
+            URL.revokeObjectURL(pending.url);
+            setHeroImage((current) => (current?.id === pending.id ? null : current));
+            setUploadError(err instanceof ApiError ? err.message : "Failed to upload hero image.");
+        }
     }
     function handleHeroInputChange(event) {
-        handleHeroFile(event.target.files?.[0]);
+        void handleHeroFile(event.target.files?.[0]);
         event.target.value = "";
     }
     function handleHeroDrop(event) {
         event.preventDefault();
         setDraggingHero(false);
-        handleHeroFile(event.dataTransfer.files?.[0]);
+        void handleHeroFile(event.dataTransfer.files?.[0]);
     }
     function removeHeroImage() {
-        if (heroImage)
+        if (heroImage?.url.startsWith("blob:"))
             URL.revokeObjectURL(heroImage.url);
         setHeroImage(null);
     }
-    function handleGalleryInputChange(event) {
+    async function handleGalleryInputChange(event) {
         const files = Array.from(event.target.files ?? []);
         event.target.value = "";
         if (files.length === 0)
@@ -201,24 +213,37 @@ export default function NewPageBuilderPage() {
             setUploadError(`You can upload up to ${MAX_GALLERY} gallery images.`);
             return;
         }
-        const next = [];
+        const pairs = [];
         for (const file of files.slice(0, remaining)) {
-            const uploaded = toUploadedImage(file);
-            if (uploaded)
-                next.push(uploaded);
+            const pending = prepareLocalImage(file);
+            if (pending)
+                pairs.push({ file, pending });
         }
-        if (next.length > 0) {
-            setGalleryImages((prev) => [...prev, ...next]);
-        }
+        if (pairs.length === 0)
+            return;
+        setGalleryImages((prev) => [...prev, ...pairs.map((p) => p.pending)]);
+        await Promise.all(pairs.map(async ({ file, pending }) => {
+            try {
+                const uploaded = await uploadImage(file);
+                URL.revokeObjectURL(pending.url);
+                setGalleryImages((prev) => prev.map((img) => (img.id === pending.id ? { ...img, url: uploaded.url, uploading: false } : img)));
+            }
+            catch (err) {
+                URL.revokeObjectURL(pending.url);
+                setGalleryImages((prev) => prev.filter((img) => img.id !== pending.id));
+                setUploadError(err instanceof ApiError ? err.message : `Failed to upload "${file.name}".`);
+            }
+        }));
     }
     function removeGalleryImage(id) {
         setGalleryImages((prev) => {
             const target = prev.find((img) => img.id === id);
-            if (target)
+            if (target?.url.startsWith("blob:"))
                 URL.revokeObjectURL(target.url);
             return prev.filter((img) => img.id !== id);
         });
     }
+    const isUploadingImages = Boolean(heroImage?.uploading) || galleryImages.some((img) => img.uploading);
     /* ---------------------------- Live preview ----------------------------- */
     const creditsLeft = Math.max(0, aiQuota.limit - aiQuota.used);
     const availableToAdd = ALL_SECTIONS.filter((s) => !sectionOrder.includes(s));
@@ -260,6 +285,10 @@ export default function NewPageBuilderPage() {
     async function handleSave(mode) {
         setSaveError(null);
         setSavedPage(null);
+        if (isUploadingImages) {
+            setSaveError("Please wait for your images to finish uploading before saving.");
+            return;
+        }
         const cleanSlug = slugify(slug || productName);
         if (cleanSlug.length < 2) {
             setSaveError("Please enter a valid URL slug (at least 2 lowercase characters).");
@@ -492,7 +521,15 @@ export default function NewPageBuilderPage() {
                         <img src={heroImage.url} alt={heroImage.name} className="size-14 shrink-0 rounded-md border border-line object-cover"/>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[13px] font-medium text-ink">{heroImage.name}</p>
-                          <p className="mt-0.5 text-xs text-muted tabular-nums">{heroImage.sizeKb} KB</p>
+                          <p className="mt-0.5 text-xs text-muted tabular-nums">
+                            {heroImage.uploading ? (
+                              <span className="inline-flex items-center gap-1 text-brand">
+                                <Loader2 className="size-3 animate-spin" /> Uploading to cloud...
+                              </span>
+                            ) : (
+                              `${heroImage.sizeKb} KB · Uploaded`
+                            )}
+                          </p>
                         </div>
                         <Button variant="secondary" size="sm" onClick={() => heroInputRef.current?.click()}>
                           Replace
@@ -523,7 +560,12 @@ export default function NewPageBuilderPage() {
                     <div className="grid grid-cols-4 gap-2.5">
                       {galleryImages.map((img) => (<div key={img.id} className="group relative aspect-square overflow-hidden rounded-md border border-line bg-recessed">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={img.url} alt={img.name} className="h-full w-full object-cover"/>
+                          <img src={img.url} alt={img.name} className={cn("h-full w-full object-cover", img.uploading && "opacity-60")}/>
+                          {img.uploading ? (
+                            <span className="absolute inset-0 flex items-center justify-center bg-ink/25">
+                              <Loader2 className="size-4 animate-spin text-white" />
+                            </span>
+                          ) : null}
                           <button type="button" onClick={() => removeGalleryImage(img.id)} aria-label={`Remove ${img.name}`} className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-ink/80 text-white opacity-0 transition-opacity group-hover:opacity-100">
                             <X className="size-3.5" strokeWidth={2}/>
                           </button>
