@@ -42,7 +42,7 @@ function getCourierTrackingUrl(order) {
   if (order.courierProvider === "redx") {
     return `https://redx.com.bd/track-global-parcel/?trackingId=${encodeURIComponent(order.trackingCode || order.consignmentId)}`;
   }
-  return `https://steadfast.com.bd/t/${encodeURIComponent(order.trackingCode || order.consignmentId)}`;
+  return "https://steadfast.com.bd/tracking";
 }
 
 function exportOrdersToCsv(orders) {
@@ -410,15 +410,22 @@ export default function OrdersPage() {
                                 </button>
                               </div>
                               {order.trackingCode ? (
-                                <a
-                                  href={getCourierTrackingUrl(order)}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="inline-flex items-center gap-1 text-[11px] font-medium text-brand hover:text-brand-hover hover:underline tabular-nums"
-                                >
-                                  Track: {order.trackingCode}
-                                  <ExternalLink className="size-3" strokeWidth={1.75} />
-                                </a>
+                                <div className="flex items-center gap-1">
+                                  <a
+                                    href={getCourierTrackingUrl(order)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 text-[11px] font-medium text-brand hover:text-brand-hover hover:underline tabular-nums"
+                                  >
+                                    Track: {order.trackingCode}
+                                    <ExternalLink className="size-3" strokeWidth={1.75} />
+                                  </a>
+                                  <CopyButton
+                                    value={order.trackingCode}
+                                    label={`Copy Tracking Code ${order.trackingCode}`}
+                                    className="size-5"
+                                  />
+                                </div>
                               ) : null}
                               {order.courierSyncedAt ? (
                                 <p className="text-[10px] text-muted tabular-nums">
