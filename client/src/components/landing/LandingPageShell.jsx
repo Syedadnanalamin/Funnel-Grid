@@ -55,7 +55,7 @@ export function LandingPageShell({ page, preview = false, tracking, className })
                 return <CodOrderForm key="order_form" page={page} preview={preview}/>;
         }
     }
-    return (<div data-page-id={page.id} data-page-slug={page.slug} lang={page.language} style={{ "--page-accent": accentColor }} className={cn("relative bg-surface text-ink", fontClass, className)}>
+    return (<div data-page-id={page.id} data-page-slug={page.slug} lang={page.language} style={{ "--page-accent": accentColor }} className={cn("@container relative bg-surface text-ink", fontClass, className)}>
       {tracking}
       {order.map(renderSection)}
       <footer className={cn("border-t border-line px-5 pt-6 text-center text-xs text-muted", preview ? "pb-6" : "pb-24 sm:pb-8")}>

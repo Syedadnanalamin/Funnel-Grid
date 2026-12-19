@@ -16,7 +16,7 @@ export const PLANS: Record<PlanId, PlanLimits> = {
     name: "Starter",
     priceBdt: 990,
     maxActivePages: 1,
-    aiGenLimit: 3,
+    aiGenLimit: 10,
     cycleDays: 30,
   },
   growth: {

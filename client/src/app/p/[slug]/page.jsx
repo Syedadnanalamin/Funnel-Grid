@@ -12,8 +12,8 @@ async function LandingPageContent({ params }) {
   if (!page) notFound();
 
   return (
-    <div className="min-h-screen bg-[#ECECE8] sm:py-8">
-      <div className="mx-auto max-w-xl overflow-hidden sm:rounded-lg sm:border sm:border-line sm:shadow-card">
+    <div className="min-h-screen bg-[#ECECE8] sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-5xl overflow-hidden sm:rounded-xl sm:border sm:border-line sm:shadow-card">
         <LandingPageShell page={page} />
       </div>
       <p className="hidden pt-5 text-center text-xs text-muted sm:block">
