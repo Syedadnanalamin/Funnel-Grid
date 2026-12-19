@@ -13,11 +13,13 @@ import {
   RotateCcw,
   Search,
   ShieldAlert,
+  ShieldCheck,
   Truck,
   XCircle,
 } from "lucide-react";
 import { TopBar, PageContainer } from "@/components/dashboard/TopBar";
 import { FraudCheckModal, FraudRiskBadge } from "@/components/dashboard/FraudCheckModal";
+import { BlockedNumbersModal } from "@/components/dashboard/BlockedNumbersModal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -26,7 +28,13 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { OrderStatusBadge } from "@/components/ui/Badge";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { DropdownMenu } from "@/components/ui/DropdownMenu";
-import { blockCustomer, getClientOrders, updateOrderStatus } from "@/lib/actions/orders.actions";
+import {
+  blockCustomer,
+  getBlockedCustomers,
+  getClientOrders,
+  unblockCustomer,
+  updateOrderStatus,
+} from "@/lib/actions/orders.actions";
 import {
   checkPhoneFraud,
   getAllCourierConfigs,
@@ -115,6 +123,14 @@ export default function OrdersPage() {
     result: null,
   });
   const [blockingFraudPhone, setBlockingFraudPhone] = useState(false);
+  const [blockedList, setBlockedList] = useState([]);
+  const [blockedModalOpen, setBlockedModalOpen] = useState(false);
+  const [unblockingValue, setUnblockingValue] = useState(null);
+
+  const blockedPhoneSet = useMemo(
+    () => new Set(blockedList.filter((b) => b.type === "phone").map((b) => b.value)),
+    [blockedList],
+  );
 
   async function loadOrders() {
     setLoading(true);
@@ -135,6 +151,9 @@ export default function OrdersPage() {
       .then((cfg) => {
         if (cfg?.defaultCourier) setDefaultCourier(cfg.defaultCourier);
       })
+      .catch(() => {});
+    getBlockedCustomers()
+      .then((list) => setBlockedList(Array.isArray(list) ? list : []))
       .catch(() => {});
   }, []);
 
@@ -200,14 +219,46 @@ export default function OrdersPage() {
   async function handleBlockNumber(order) {
     setError(null);
     try {
-      await blockCustomer({
+      const res = await blockCustomer({
         type: "phone",
         value: order.customerPhone,
         reason: `Blocked from order ${order.id}`,
       });
-      setNotice(`Blocked ${order.customerPhone}. Future orders from this number will be rejected.`);
+      const cleanPhone = res?.value || order.customerPhone;
+      setBlockedList((prev) => [
+        { id: Date.now(), type: "phone", value: cleanPhone, reason: `Blocked from order ${order.id}`, createdAt: new Date().toISOString() },
+        ...prev.filter((b) => !(b.type === "phone" && b.value === cleanPhone)),
+      ]);
+      setFraudCache((prev) =>
+        prev[order.customerPhone]
+          ? { ...prev, [order.customerPhone]: { ...prev[order.customerPhone], isBlocked: true, riskLevel: "blocked", riskLabel: "Blocked" } }
+          : prev,
+      );
+      setNotice(`Blocked ${cleanPhone}. Future orders from this number will be rejected.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to block number.");
+    }
+  }
+
+  async function handleUnblockNumber(phone, type = "phone") {
+    setError(null);
+    setUnblockingValue(phone);
+    try {
+      const res = await unblockCustomer({ type, value: phone });
+      const cleanVal = res?.value || phone;
+      setBlockedList((prev) => prev.filter((b) => !(b.type === type && b.value === cleanVal)));
+      // Clear cached fraud entry so next check reflects fresh non-blocked status
+      setFraudCache((prev) => {
+        const next = { ...prev };
+        delete next[phone];
+        delete next[cleanVal];
+        return next;
+      });
+      setNotice(`Unblocked ${cleanVal}. This customer can place orders again.`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to unblock number.");
+    } finally {
+      setUnblockingValue(null);
     }
   }
 
@@ -237,11 +288,16 @@ export default function OrdersPage() {
   async function handleBlockFromModal(phone) {
     setBlockingFraudPhone(true);
     try {
-      await blockCustomer({
+      const res = await blockCustomer({
         type: "phone",
         value: phone,
         reason: "Blocked after Steadfast fraud check",
       });
+      const cleanPhone = res?.value || phone;
+      setBlockedList((prev) => [
+        { id: Date.now(), type: "phone", value: cleanPhone, reason: "Blocked after Steadfast fraud check", createdAt: new Date().toISOString() },
+        ...prev.filter((b) => !(b.type === "phone" && b.value === cleanPhone)),
+      ]);
       setFraudCache((prev) =>
         prev[phone]
           ? { ...prev, [phone]: { ...prev[phone], isBlocked: true, riskLevel: "blocked", riskLabel: "Blocked" } }
@@ -253,9 +309,26 @@ export default function OrdersPage() {
           ? { ...prev.result, isBlocked: true, riskLevel: "blocked", riskLabel: "Blocked" }
           : prev.result,
       }));
-      setNotice(`Blocked ${phone}. Future orders from this number will be rejected.`);
+      setNotice(`Blocked ${cleanPhone}. Future orders from this number will be rejected.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to block number.");
+    } finally {
+      setBlockingFraudPhone(false);
+    }
+  }
+
+  async function handleUnblockFromModal(phone) {
+    setBlockingFraudPhone(true);
+    try {
+      const res = await unblockCustomer({ type: "phone", value: phone });
+      const cleanPhone = res?.value || phone;
+      setBlockedList((prev) => prev.filter((b) => !(b.type === "phone" && b.value === cleanPhone)));
+      const fresh = await checkPhoneFraud(phone);
+      setFraudCache((prev) => ({ ...prev, [phone]: fresh }));
+      setFraudModal((prev) => ({ ...prev, result: fresh }));
+      setNotice(`Unblocked ${cleanPhone}. This customer can place orders again.`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to unblock number.");
     } finally {
       setBlockingFraudPhone(false);
     }
@@ -299,6 +372,10 @@ export default function OrdersPage() {
         crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Orders" }]}
         actions={
           <div className="flex items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setBlockedModalOpen(true)}>
+              <Ban className="size-3.5 text-rose-600" strokeWidth={1.75} />
+              Blocked{blockedList.length > 0 ? ` (${blockedList.length})` : ""}
+            </Button>
             <Button variant="secondary" size="sm" onClick={handleSyncAll} disabled={syncingAll || counts.shipped === 0}>
               <RefreshCw className={`size-3.5 text-brand ${syncingAll ? "animate-spin" : ""}`} strokeWidth={1.75} />
               {syncingAll ? "Syncing..." : "Sync Courier"}
@@ -425,6 +502,12 @@ export default function OrdersPage() {
                           <p className="font-medium text-ink">{order.customerName}</p>
                           <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                             <span className="text-xs text-stone-text tabular-nums">{order.customerPhone}</span>
+                            {blockedPhoneSet.has(order.customerPhone) && !fraudCache[order.customerPhone] ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-700">
+                                <span className="h-1.5 w-1.5 rounded-full bg-rose-600" />
+                                Blocked
+                              </span>
+                            ) : null}
                             {fraudCache[order.customerPhone] ? (
                               <FraudRiskBadge
                                 result={fraudCache[order.customerPhone]}
@@ -555,13 +638,20 @@ export default function OrdersPage() {
                                 icon: <XCircle className="size-3.5 text-stone-text" strokeWidth={1.75} />,
                                 onSelect: () => handleStatusUpdate(order.id, "cancelled"),
                               },
-                              {
-                                label: "Block Number",
-                                icon: <Ban className="size-3.5" strokeWidth={1.75} />,
-                                danger: true,
-                                separatorBefore: true,
-                                onSelect: () => handleBlockNumber(order),
-                              },
+                              blockedPhoneSet.has(order.customerPhone)
+                                ? {
+                                    label: "Unblock Number",
+                                    icon: <ShieldCheck className="size-3.5 text-brand" strokeWidth={1.75} />,
+                                    separatorBefore: true,
+                                    onSelect: () => handleUnblockNumber(order.customerPhone),
+                                  }
+                                : {
+                                    label: "Block Number",
+                                    icon: <Ban className="size-3.5" strokeWidth={1.75} />,
+                                    danger: true,
+                                    separatorBefore: true,
+                                    onSelect: () => handleBlockNumber(order),
+                                  },
                             ]}
                           />
                         </td>
@@ -584,6 +674,15 @@ export default function OrdersPage() {
         blocking={blockingFraudPhone}
         onClose={() => setFraudModal((prev) => ({ ...prev, open: false }))}
         onBlock={handleBlockFromModal}
+        onUnblock={handleUnblockFromModal}
+      />
+
+      <BlockedNumbersModal
+        open={blockedModalOpen}
+        items={blockedList}
+        unblockingValue={unblockingValue}
+        onClose={() => setBlockedModalOpen(false)}
+        onUnblock={handleUnblockNumber}
       />
     </>
   );

@@ -12,10 +12,12 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import { TopBar, PageContainer } from "@/components/dashboard/TopBar";
 import { FraudCheckModal, FraudRiskBadge } from "@/components/dashboard/FraudCheckModal";
+import { BlockedNumbersModal } from "@/components/dashboard/BlockedNumbersModal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -25,7 +27,9 @@ import { DropdownMenu } from "@/components/ui/DropdownMenu";
 import {
   blockCustomer,
   deleteIncompleteOrder,
+  getBlockedCustomers,
   getIncompleteOrders,
+  unblockCustomer,
   updateOrderStatus,
 } from "@/lib/actions/orders.actions";
 import { checkPhoneFraud } from "@/lib/actions/courier.actions";
@@ -54,6 +58,14 @@ export default function IncompleteOrdersPage() {
     result: null,
   });
   const [blockingFraudPhone, setBlockingFraudPhone] = useState(false);
+  const [blockedList, setBlockedList] = useState([]);
+  const [blockedModalOpen, setBlockedModalOpen] = useState(false);
+  const [unblockingValue, setUnblockingValue] = useState(null);
+
+  const blockedPhoneSet = useMemo(
+    () => new Set(blockedList.filter((b) => b.type === "phone").map((b) => b.value)),
+    [blockedList],
+  );
 
   async function loadLeads() {
     setLoading(true);
@@ -70,6 +82,9 @@ export default function IncompleteOrdersPage() {
 
   useEffect(() => {
     void loadLeads();
+    getBlockedCustomers()
+      .then((list) => setBlockedList(Array.isArray(list) ? list : []))
+      .catch(() => {});
   }, []);
 
   async function handleConvertToOrder(lead, targetStatus = "confirmed") {
@@ -97,14 +112,45 @@ export default function IncompleteOrdersPage() {
   async function handleBlockLead(lead) {
     setError(null);
     try {
-      await blockCustomer({
+      const res = await blockCustomer({
         type: "phone",
         value: lead.customerPhone,
         reason: `Blocked from incomplete lead ${lead.id}`,
       });
-      setNotice(`Blocked ${lead.customerPhone}. Future leads and orders from this number will be ignored.`);
+      const cleanPhone = res?.value || lead.customerPhone;
+      setBlockedList((prev) => [
+        { id: Date.now(), type: "phone", value: cleanPhone, reason: `Blocked from incomplete lead ${lead.id}`, createdAt: new Date().toISOString() },
+        ...prev.filter((b) => !(b.type === "phone" && b.value === cleanPhone)),
+      ]);
+      setFraudCache((prev) =>
+        prev[lead.customerPhone]
+          ? { ...prev, [lead.customerPhone]: { ...prev[lead.customerPhone], isBlocked: true, riskLevel: "blocked", riskLabel: "Blocked" } }
+          : prev,
+      );
+      setNotice(`Blocked ${cleanPhone}. Future leads and orders from this number will be ignored.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to block number.");
+    }
+  }
+
+  async function handleUnblockNumber(phone, type = "phone") {
+    setError(null);
+    setUnblockingValue(phone);
+    try {
+      const res = await unblockCustomer({ type, value: phone });
+      const cleanVal = res?.value || phone;
+      setBlockedList((prev) => prev.filter((b) => !(b.type === type && b.value === cleanVal)));
+      setFraudCache((prev) => {
+        const next = { ...prev };
+        delete next[phone];
+        delete next[cleanVal];
+        return next;
+      });
+      setNotice(`Unblocked ${cleanVal}. This customer can place orders again.`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to unblock number.");
+    } finally {
+      setUnblockingValue(null);
     }
   }
 
@@ -134,11 +180,16 @@ export default function IncompleteOrdersPage() {
   async function handleBlockFromModal(phone) {
     setBlockingFraudPhone(true);
     try {
-      await blockCustomer({
+      const res = await blockCustomer({
         type: "phone",
         value: phone,
         reason: "Blocked after Steadfast fraud check",
       });
+      const cleanPhone = res?.value || phone;
+      setBlockedList((prev) => [
+        { id: Date.now(), type: "phone", value: cleanPhone, reason: "Blocked after Steadfast fraud check", createdAt: new Date().toISOString() },
+        ...prev.filter((b) => !(b.type === "phone" && b.value === cleanPhone)),
+      ]);
       setFraudCache((prev) =>
         prev[phone]
           ? { ...prev, [phone]: { ...prev[phone], isBlocked: true, riskLevel: "blocked", riskLabel: "Blocked" } }
@@ -150,9 +201,26 @@ export default function IncompleteOrdersPage() {
           ? { ...prev.result, isBlocked: true, riskLevel: "blocked", riskLabel: "Blocked" }
           : prev.result,
       }));
-      setNotice(`Blocked ${phone}. Future leads and orders from this number will be ignored.`);
+      setNotice(`Blocked ${cleanPhone}. Future leads and orders from this number will be ignored.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to block number.");
+    } finally {
+      setBlockingFraudPhone(false);
+    }
+  }
+
+  async function handleUnblockFromModal(phone) {
+    setBlockingFraudPhone(true);
+    try {
+      const res = await unblockCustomer({ type: "phone", value: phone });
+      const cleanPhone = res?.value || phone;
+      setBlockedList((prev) => prev.filter((b) => !(b.type === "phone" && b.value === cleanPhone)));
+      const fresh = await checkPhoneFraud(phone);
+      setFraudCache((prev) => ({ ...prev, [phone]: fresh }));
+      setFraudModal((prev) => ({ ...prev, result: fresh }));
+      setNotice(`Unblocked ${cleanPhone}. This customer can place orders again.`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to unblock number.");
     } finally {
       setBlockingFraudPhone(false);
     }
@@ -175,10 +243,16 @@ export default function IncompleteOrdersPage() {
       <TopBar
         crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Incomplete Orders" }]}
         actions={
-          <Button variant="secondary" size="sm" onClick={loadLeads} disabled={loading}>
-            <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} strokeWidth={1.75} />
-            Refresh
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setBlockedModalOpen(true)}>
+              <Ban className="size-3.5 text-rose-600" strokeWidth={1.75} />
+              Blocked{blockedList.length > 0 ? ` (${blockedList.length})` : ""}
+            </Button>
+            <Button variant="secondary" size="sm" onClick={loadLeads} disabled={loading}>
+              <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} strokeWidth={1.75} />
+              Refresh
+            </Button>
+          </div>
         }
       />
 
@@ -267,6 +341,12 @@ export default function IncompleteOrdersPage() {
                         <p className="font-medium text-ink">{lead.customerName}</p>
                         <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                           <span className="text-xs font-medium text-stone-text tabular-nums">{lead.customerPhone}</span>
+                          {blockedPhoneSet.has(lead.customerPhone) && !fraudCache[lead.customerPhone] ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-700">
+                              <span className="h-1.5 w-1.5 rounded-full bg-rose-600" />
+                              Blocked
+                            </span>
+                          ) : null}
                           {fraudCache[lead.customerPhone] ? (
                             <FraudRiskBadge
                               result={fraudCache[lead.customerPhone]}
@@ -336,13 +416,20 @@ export default function IncompleteOrdersPage() {
                               icon: <Trash2 className="size-3.5 text-stone-text" strokeWidth={1.75} />,
                               onSelect: () => handleDeleteLead(lead),
                             },
-                            {
-                              label: "Block Number",
-                              icon: <Ban className="size-3.5" strokeWidth={1.75} />,
-                              danger: true,
-                              separatorBefore: true,
-                              onSelect: () => handleBlockLead(lead),
-                            },
+                            blockedPhoneSet.has(lead.customerPhone)
+                              ? {
+                                  label: "Unblock Number",
+                                  icon: <ShieldCheck className="size-3.5 text-brand" strokeWidth={1.75} />,
+                                  separatorBefore: true,
+                                  onSelect: () => handleUnblockNumber(lead.customerPhone),
+                                }
+                              : {
+                                  label: "Block Number",
+                                  icon: <Ban className="size-3.5" strokeWidth={1.75} />,
+                                  danger: true,
+                                  separatorBefore: true,
+                                  onSelect: () => handleBlockLead(lead),
+                                },
                           ]}
                         />
                       </td>
@@ -364,6 +451,15 @@ export default function IncompleteOrdersPage() {
         blocking={blockingFraudPhone}
         onClose={() => setFraudModal((prev) => ({ ...prev, open: false }))}
         onBlock={handleBlockFromModal}
+        onUnblock={handleUnblockFromModal}
+      />
+
+      <BlockedNumbersModal
+        open={blockedModalOpen}
+        items={blockedList}
+        unblockingValue={unblockingValue}
+        onClose={() => setBlockedModalOpen(false)}
+        onUnblock={handleUnblockNumber}
       />
     </>
   );

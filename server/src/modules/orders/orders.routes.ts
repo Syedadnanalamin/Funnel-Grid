@@ -6,6 +6,7 @@ import {
   blockEntitySchema,
   captureIncompleteOrderSchema,
   createPublicOrderSchema,
+  unblockEntitySchema,
   updateOrderStatusSchema,
 } from "./orders.validation";
 
@@ -34,6 +35,8 @@ router.patch(
   validateBody(updateOrderStatusSchema),
   ordersController.updateOrderStatus,
 );
+router.get("/client/blocked", requireAuth, ordersController.listBlockedEntities);
 router.post("/client/block", requireAuth, validateBody(blockEntitySchema), ordersController.blockEntity);
+router.post("/client/unblock", requireAuth, validateBody(unblockEntitySchema), ordersController.unblockEntity);
 
 export const ordersRoutes = router;

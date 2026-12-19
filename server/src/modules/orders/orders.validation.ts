@@ -50,3 +50,10 @@ export const blockEntitySchema = z.object({
 });
 
 export type BlockEntityInput = z.infer<typeof blockEntitySchema>;
+
+export const unblockEntitySchema = z.object({
+  type: z.enum(["phone", "ip"]).default("phone"),
+  value: z.string().trim().min(3).max(64),
+});
+
+export type UnblockEntityInput = z.infer<typeof unblockEntitySchema>;

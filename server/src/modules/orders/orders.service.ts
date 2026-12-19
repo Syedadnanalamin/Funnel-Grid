@@ -7,6 +7,7 @@ import {
   type BlockEntityInput,
   type CaptureIncompleteOrderInput,
   type CreatePublicOrderInput,
+  type UnblockEntityInput,
   type UpdateOrderStatusInput,
 } from "./orders.validation";
 
@@ -400,6 +401,42 @@ export async function blockEntity(userId: string, input: BlockEntityInput) {
   );
 
   return { blocked: true, type: input.type, value: cleanValue };
+}
+
+export async function unblockEntity(userId: string, input: UnblockEntityInput) {
+  const cleanValue = input.type === "phone" ? normalizeBdPhone(input.value) : input.value.trim();
+
+  const res = await pool.query(
+    `DELETE FROM blocked_entities
+     WHERE user_id = $1 AND type = $2 AND value = $3`,
+    [userId, input.type, cleanValue],
+  );
+
+  return { unblocked: Boolean(res.rowCount), type: input.type, value: cleanValue };
+}
+
+export async function listBlockedEntities(userId: string) {
+  const res = await pool.query<{
+    id: number;
+    type: "phone" | "ip";
+    value: string;
+    reason: string | null;
+    created_at: Date;
+  }>(
+    `SELECT id, type, value, reason, created_at
+     FROM blocked_entities
+     WHERE user_id = $1
+     ORDER BY created_at DESC`,
+    [userId],
+  );
+
+  return res.rows.map((row) => ({
+    id: row.id,
+    type: row.type,
+    value: row.value,
+    reason: row.reason ?? "",
+    createdAt: new Date(row.created_at).toISOString(),
+  }));
 }
 
 export async function getClientDashboardStats(userId: string) {

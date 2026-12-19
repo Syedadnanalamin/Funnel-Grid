@@ -66,6 +66,7 @@ export function FraudCheckModal({
   blocking,
   onClose,
   onBlock,
+  onUnblock,
 }) {
   if (!open) return null;
 
@@ -258,11 +259,20 @@ export function FraudCheckModal({
                 Block Number
               </button>
             )}
-            {result?.isBlocked && (
-              <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700">
-                <Ban className="h-3.5 w-3.5" strokeWidth={1.75} />
-                Blocked
-              </span>
+            {result?.isBlocked && onUnblock && (
+              <button
+                type="button"
+                disabled={blocking}
+                onClick={() => onUnblock(result.phone)}
+                className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-[#ECFDF5] px-3 py-1.5 text-xs font-medium text-[#065F46] transition hover:bg-emerald-100 disabled:opacity-50"
+              >
+                {blocking ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
+                ) : (
+                  <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
+                )}
+                Unblock Number
+              </button>
             )}
             <button
               type="button"

@@ -21,5 +21,11 @@ export const captureIncompleteOrder = (input) =>
 export const updateOrderStatus = (orderId, status) =>
   apiPatch(`/client/orders/${orderId}/status`, { status });
 
+export const getBlockedCustomers = () =>
+  apiGet("/client/blocked");
+
 export const blockCustomer = (payload) =>
   apiPost("/client/block", payload);
+
+export const unblockCustomer = (payload) =>
+  apiPost("/client/unblock", payload);

@@ -4,6 +4,7 @@ import type {
   BlockEntityInput,
   CaptureIncompleteOrderInput,
   CreatePublicOrderInput,
+  UnblockEntityInput,
   UpdateOrderStatusInput,
 } from "./orders.validation";
 
@@ -97,6 +98,24 @@ export async function blockEntity(req: Request, res: Response, next: NextFunctio
   try {
     const data = await ordersService.blockEntity(req.authUser!.id, req.body as BlockEntityInput);
     res.status(201).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function unblockEntity(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await ordersService.unblockEntity(req.authUser!.id, req.body as UnblockEntityInput);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listBlockedEntities(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await ordersService.listBlockedEntities(req.authUser!.id);
+    res.json({ success: true, data });
   } catch (error) {
     next(error);
   }
