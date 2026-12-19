@@ -1,8 +1,10 @@
 import path from "path";
+import { fileURLToPath } from "url";
 import dotenv from "dotenv";
 import { z } from "zod";
 
-dotenv.config({ path: path.join(process.cwd(), ".env"), quiet: true });
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.resolve(__dirname, "../../.env"), override: true, quiet: true });
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),

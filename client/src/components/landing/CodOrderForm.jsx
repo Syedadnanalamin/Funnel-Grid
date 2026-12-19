@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { CheckCircle2, Loader2, Minus, Plus } from "lucide-react";
-import { createCodOrder } from "@/lib/actions/orders.actions";
+import { useRef, useState } from "react";
+import { AlertCircle, CheckCircle2, Loader2, Minus, Plus } from "lucide-react";
+import { captureIncompleteOrder, createCodOrder } from "@/lib/actions/orders.actions";
+import { ApiError } from "@/lib/core/apiClient";
 import { cn, formatBDT, isValidBdPhone } from "@/lib/utils";
 import { LANDING_COPY } from "./copy";
 
@@ -17,8 +18,10 @@ export function CodOrderForm({ page, preview = false }) {
   const [zone, setZone] = useState("inside_dhaka");
   const [quantity, setQuantity] = useState(1);
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [orderId, setOrderId] = useState(null);
+  const lastCapturedPhone = useRef("");
 
   const deliveryFee = zone === "inside_dhaka" ? page.deliveryInsideDhaka : page.deliveryOutsideDhaka;
   const subtotal = page.offerPrice * quantity;
@@ -33,14 +36,32 @@ export function CodOrderForm({ page, preview = false }) {
   }
 
   function handlePhoneBlur() {
-    // TODO: capture incomplete lead -> POST /api/v1/public/orders/incomplete
+    if (preview) return;
+    const cleanPhone = phone.trim();
+    if (!isValidBdPhone(cleanPhone) || lastCapturedPhone.current === cleanPhone) return;
+    lastCapturedPhone.current = cleanPhone;
+    // Fire-and-forget incomplete lead capture for abandoned-cart follow-up
+    captureIncompleteOrder({
+      pageSlug: page.slug,
+      customerName: name.trim(),
+      customerPhone: cleanPhone,
+      customerAddress: address.trim(),
+      deliveryZone: zone,
+      quantity,
+    }).catch(() => {});
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
+    setSubmitError(null);
     const nextErrors = validate();
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
+
+    if (preview) {
+      setOrderId("PF-PREVIEW");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -53,6 +74,8 @@ export function CodOrderForm({ page, preview = false }) {
         quantity,
       });
       setOrderId(result.orderId);
+    } catch (error) {
+      setSubmitError(error instanceof ApiError ? error.message : "Could not place order. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -228,6 +251,13 @@ export function CodOrderForm({ page, preview = false }) {
               <span className="tabular-nums">{formatBDT(total)}</span>
             </div>
           </div>
+
+          {submitError ? (
+            <div role="alert" className="flex items-start gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-700">
+              <AlertCircle className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.75} />
+              <span>{submitError}</span>
+            </div>
+          ) : null}
 
           <button
             type="submit"

@@ -1,17 +1,84 @@
-import { notImplemented } from "../../utils/notImplemented";
+import type { NextFunction, Request, Response } from "express";
+import * as ordersService from "./orders.service";
+import type {
+  BlockEntityInput,
+  CaptureIncompleteOrderInput,
+  CreatePublicOrderInput,
+  UpdateOrderStatusInput,
+} from "./orders.validation";
 
-// TODO: Upsert an incomplete lead (name/phone captured before submit) for abandoned-cart follow-up.
-export const captureIncompleteOrder = notImplemented("orders.captureIncompleteOrder");
+function getClientMeta(req: Request) {
+  const forwarded = req.headers["x-forwarded-for"];
+  const ip =
+    (Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(",")[0]?.trim()) ||
+    req.ip ||
+    null;
+  const userAgent = req.headers["user-agent"] ?? null;
+  return { ip, userAgent };
+}
 
-// TODO: Validate BD phone, check `blocked_entities`, compute total from page pricing + delivery zone,
-// insert order with status "pending". Fire Meta CAPI Purchase event here later.
-export const createPublicOrder = notImplemented("orders.createPublicOrder");
+export async function captureIncompleteOrder(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await ordersService.captureIncompleteOrder(
+      req.body as CaptureIncompleteOrderInput,
+      getClientMeta(req),
+    );
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
 
-// TODO: List orders for pages owned by req.authUser.id with status filter, search & pagination.
-export const listClientOrders = notImplemented("orders.listClientOrders");
+export async function createPublicOrder(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await ordersService.createPublicOrder(
+      req.body as CreatePublicOrderInput,
+      getClientMeta(req),
+    );
+    res.status(201).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
 
-// TODO: Verify ownership, transition status (pending -> confirmed -> shipped | cancelled).
-export const updateOrderStatus = notImplemented("orders.updateOrderStatus");
+export async function listClientOrders(req: Request, res: Response, next: NextFunction) {
+  try {
+    const status = typeof req.query.status === "string" ? req.query.status : undefined;
+    const search = typeof req.query.search === "string" ? req.query.search : undefined;
+    const data = await ordersService.listClientOrders(req.authUser!.id, { status, search });
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
 
-// TODO: Insert phone number / IP into `blocked_entities` for the current client.
-export const blockEntity = notImplemented("orders.blockEntity");
+export async function getClientDashboardStats(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await ordersService.getClientDashboardStats(req.authUser!.id);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateOrderStatus(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await ordersService.updateOrderStatus(
+      req.authUser!.id,
+      String(req.params.orderId),
+      req.body as UpdateOrderStatusInput,
+    );
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function blockEntity(req: Request, res: Response, next: NextFunction) {
+  try {
+    const data = await ordersService.blockEntity(req.authUser!.id, req.body as BlockEntityInput);
+    res.status(201).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}

@@ -17,8 +17,8 @@ export function OrdersBarChart({ data }) {
       <div className="p-5">
         <div className="grid h-48 grid-cols-7 items-end gap-3 border-b border-line pb-3">
           {data.map((item) => {
-            const totalHeight = Math.max(8, Math.round((item.orders / max) * 100));
-            const confirmedHeight = Math.round((item.confirmed / item.orders) * 100);
+            const totalHeight = item.orders > 0 ? Math.max(10, Math.round((item.orders / max) * 100)) : 4;
+            const confirmedHeight = item.orders > 0 ? Math.round((item.confirmed / item.orders) * 100) : 0;
             return (<div key={item.date} className="group flex h-full flex-col items-center justify-end gap-2">
                 <span className="text-[11px] font-medium text-muted opacity-0 transition-opacity duration-150 group-hover:opacity-100 tabular-nums">
                   {item.confirmed}/{item.orders}
